@@ -61,12 +61,12 @@ Switched with "Footer" on the settings page:
 
 ### Picture size
 
-Two ways to make it smaller:
+Two ways to make it smaller (click what the red boxes show):
 
-![No message row (top) and status bar only (bottom)](docs/sizes_en.png)
+![Two ways to make it smaller](docs/sizes_en.png)
 
-- **No message row** (top): set "Footer" to "Off" on the settings page. Clawd and the monsters stay; only the line of words goes.
-- **Status bar only** (bottom): click the "−" at the top right. Click the "+" at the bar's right end to put it back as it was.
+- **① No message row**: set "Footer" to "Off" on the settings page. Clawd and the monsters stay; only the line of words goes.
+- **② Status bar only**: click the "−" at the top right. Click the "+" at the bar's right end to put it back as it was.
   - While it is this small, the monster and spell sounds stop; only the music and the focus timer's chime play.
   - To change settings, click "+" first.
 
