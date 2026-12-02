@@ -185,32 +185,37 @@ export function withScroll(scene: Scene, p: number, title: string, cards: readon
       let bw = Math.floor((cols - inner * 2 - gap * (per - 1)) / per)
       if ((cols - per * bw - gap * (per - 1)) % 2) bw -= 1 // an even remainder: equal margins either side
       const margin = (cols - per * bw - gap * (per - 1)) / 2
-      const TOPS = [40, 74, 108], HEAD = 24 // the bars' tops; the headings' words
+      // A shorter picture (no message row): no headings, the bars two pixels lower each and closer together.
+      const short = H < 150
+      const TOPS = short ? [26, 56, 86] : [40, 74, 108], HEAD = 24 // the bars' tops; the headings' words
+      const BH = short ? 28 : 30, lift = short ? 1 : 0 // a bar's height; how much higher its insides sit
       groups.forEach((ids, gi) => {
         const col = margin + gi * (bw + gap), name = heads[gi] ?? ''
         // The group's rails all start past its longest name, so they are as long as each other.
         const railCol = Math.max(0, ...ids.map(id => byId.get(id)).filter(c => c?.slider !== undefined).map(c => col + 4 + textWidth(c!.label)))
-        putAt(col, HEAD, name, INK)
-        const rx = Math.ceil(((col + textWidth(name)) * TEXT_PX + 6) / U), re = Math.floor(((col + bw) * TEXT_PX) / U)
-        box(rx, (HEAD + 6) / U, re - rx, 1, BURNT)
+        if (!short) {
+          putAt(col, HEAD, name, INK)
+          const rx = Math.ceil(((col + textWidth(name)) * TEXT_PX + 6) / U), re = Math.floor(((col + bw) * TEXT_PX) / U)
+          box(rx, (HEAD + 6) / U, re - rx, 1, BURNT)
+        }
         ids.filter(id => byId.has(id)).forEach((id, line) => { // the cards there, top down (a gateway's MON and TODAY take 5H's and 7D's places)
           const it = byId.get(id)
           if (!it) return
           const T = TOPS[line]!, L = col * TEXT_PX - 2, BW = Math.ceil((bw * TEXT_PX + 4) / 2) * 2
-          const mid = T + 15, ty = T + 8
-          pixelBox(BW / 2, 15, (X, Y, c) => fill(L + X * 2, T + Y * 2, 2, 2, c))
+          const mid = T + 15 - lift, ty = T + 8 - lift
+          pixelBox(BW / 2, BH / 2, (X, Y, c) => fill(L + X * 2, T + Y * 2, 2, 2, c))
           if (it.mute) { // the speaker key: a dark plate in the icon's place, the speaker on it, crossed out when muted
-            const x = L + 6, y = T + 6, w = 22, h = 18
+            const x = L + 6, y = T + 6 - lift, w = 22, h = 18
             fill(x + 2, y, w - 4, h, WELL); fill(x, y + 2, w, h - 4, WELL)
             if (it.muted) mutedIcon((col + 1) * TEXT_PX + 1, ty + 1)
             else putAt(col + 1, ty, ICON[it.icon], WHITE)
-            spans.push({ id: it.mute, from: L / W, to: (x + w + 1) / W, y: [T, T + 30] })
+            spans.push({ id: it.mute, from: L / W, to: (x + w + 1) / W, y: [T, T + BH] })
           } else putAt(col + 1, ty, ICON[it.icon], WHITE)
           putAt(col + 4, ty, it.label, it.muted ? DIM : WHITE)
           const track = control(it, ty, mid, col + bw, railCol * TEXT_PX + 8)
           // A value beside a key (the track's name): only the name and its arrows switch it, clear of the key.
           const from = it.mute && it.slider === undefined && it.value !== undefined ? (col + bw - 2 - textWidth(it.value)) * TEXT_PX - 10 : it.mute ? L + 29 : L
-          spans.push({ id: it.id, from: from / W, to: (L + BW) / W, y: [T, T + 30], track })
+          spans.push({ id: it.id, from: from / W, to: (L + BW) / W, y: [T, T + BH], track })
         })
       })
     } else {

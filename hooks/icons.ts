@@ -68,6 +68,8 @@ export const ICON = {
   setVolume: '\uE021',
   setMotion: '\uE022',
   setShuffle: '\uE023',
+  shrink: '\uE024',
+  grow: '\uE025',
 } as const
 
 type Art = { ms: number[]; frames: string[][] }
@@ -237,6 +239,14 @@ const ART: Record<IconName, Art> = {
     ['....WWWW....', '..WWWWWWWW..', '.WWWWWWWWWW.', '.WWKWWWKWWW.', '.WWKWWWKWWW.', '.WWWWWWWWWW.', '.WWWWPPWWWW.', '.WWWWWWWWWW.', '.WWWWWWWWWW.', '.WW.WWW.WWW.', '.W...W...W..', '............'],
     ['.....WWWW...', '...WWWWWWWW.', '..WWWWWWWWWW', '..WWKWWWKWWW', '..WWKWWWKWWW', '..WWWWWWWWWW', '..WWWWPPWWWW', '..WWWWWWWWWW', '..WWWWWWWWWW', '..WW.WWW.WWW', '..W...W...W.', '............'],
     ['............', '.....WWWW...', '...WWWWWWWW.', '..WWWWWWWWWW', '..WWKWWWKWWW', '..WWKWWWKWWW', '..WWWWWWWWWW', '..WWWWPPWWWW', '..WWWWWWWWWW', '..WWWWWWWWWW', '..WW.WWW.WWW', '..W...W...W.'],
+  ]},
+  // 減號：把畫面縮小一級
+  shrink: { ms: [1000], frames: [
+    ['............', '............', '............', '............', '............', '.WWWWWWWWWW.', '.WWWWWWWWWW.', '............', '............', '............', '............', '............'],
+  ]},
+  // 加號：把畫面放回完整大小
+  grow: { ms: [1000], frames: [
+    ['............', '.....WW.....', '.....WW.....', '.....WW.....', '.....WW.....', '.WWWWWWWWWW.', '.WWWWWWWWWW.', '.....WW.....', '.....WW.....', '.....WW.....', '.....WW.....', '............'],
   ]},
   // 叉叉：關閉畫面
   close: { ms: [1000], frames: [

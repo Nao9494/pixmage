@@ -644,7 +644,7 @@ export function withStatusBar(scene: Scene, segs: readonly StatusSeg[], t = 0, h
   const px = new Int32Array(scene.px.length + W * 2 * k) // one text row: two scene pixels
   px.set(scene.px)
   px.fill(SB.strip, scene.px.length)
-  const TW = scene.cols * TEXT_PX, h = 20, w = TW - 4
+  const TW = scene.cols * TEXT_PX, h = 20, w = TW - 4, x0 = 2
   const y = (rows / k) * TEXT_PX - TEXT_PX // from just under the window's lower rim (its last scene pixel) to the foot
   const bar = new Int32Array(w * h).fill(CLEAR), face = new Uint8Array(w * h)
   for (let yy = 0; yy < h; yy++) for (let X = 0; X < w; X++) {
@@ -692,9 +692,14 @@ export function withStatusBar(scene: Scene, segs: readonly StatusSeg[], t = 0, h
       }
       cx += cw
     }
-    if (sg.id) hits?.push({ id: sg.id, from: (2 + from) / TW, to: (2 + cx) / TW })
+    if (sg.id) hits?.push({ id: sg.id, from: (x0 + from) / TW, to: (x0 + cx) / TW })
   }
-  return { ...scene, px, stamps: [...(scene.stamps ?? []), { x: 2, y, w, h, px: bar }] }
+  return { ...scene, px, stamps: [...(scene.stamps ?? []), { x: x0, y, w, h, px: bar }] }
+}
+
+// The status bar alone: a dark strip half a text row tall, for the bar to stand on.
+export function barOnly(cols: number, fine: number): Scene {
+  return { cols, fine, labels: [], px: new Int32Array(cols * fine * fine).fill(SB.strip) }
 }
 
 // Pixel buttons in the picture's top corners, on the text layer's finer grid: keys in the message window's

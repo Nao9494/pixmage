@@ -54,9 +54,21 @@ Each tool Claude uses brings its own monster, and Clawd answers each with a diff
 
 ### The message row
 
-It has two modes, switched on the settings page:
+Switched with "Footer" on the settings page:
 - **To-do** (default): the item Claude is working on, such as "Writing the tests (1/3)".
 - **Scribe**: at the end of each turn, Haiku sums up the progress in one line. This uses a little of your usage.
+- **Off**: no message row, so the picture is shorter. Messages pop up at the bottom right instead.
+
+### Picture size
+
+Two ways to make it smaller:
+
+![No message row (top) and status bar only (bottom)](docs/sizes_en.png)
+
+- **No message row** (top): set "Footer" to "Off" on the settings page. Clawd and the monsters stay; only the line of words goes.
+- **Status bar only** (bottom): click the "−" at the top right. Click the "+" at the bar's right end to put it back as it was.
+  - While it is this small, the monster and spell sounds stop; only the music and the focus timer's chime play.
+  - To change settings, click "+" first.
 
 ### The status bar
 
@@ -74,7 +86,7 @@ If you use Claude through LiteLLM, 5H and 7D become this month's budget (MON) an
 
 - Music and sound volume; the speaker key mutes.
 - Music: the left key switches between repeat-one and shuffle; click the title for the next track.
-- The message row mode, and the 5H and 7D time formats (MON and TODAY in LiteLLM mode).
+- The message row mode (or off), and the 5H and 7D time formats (MON and TODAY in LiteLLM mode).
 - Auto-compact: runs `/compact` for you when the conversation reaches the level you set. Off by default.
 - Language: 中文, English, 日本語.
 - Display: power saving, standard, smooth.

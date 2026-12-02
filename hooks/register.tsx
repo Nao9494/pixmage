@@ -1,6 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import { ACTION_TICKS, createGame, pokeSpans, TEXT_PX, wide, type Kind, withButtons, kindFor, need, toSvg, withStatusBar, withStrip, type Save } from './game'
+import { ACTION_TICKS, createGame, pokeSpans, TEXT_PX, wide, type Kind, withButtons, kindFor, need, toSvg, withStatusBar, withStrip, barOnly, type Save, type StatusSeg } from './game'
 import type { Outfit } from './hires'
 import { ICON, type IconName } from './icons'
 import { type Lang, nextLang, t } from './i18n'
@@ -167,7 +167,7 @@ type Tasks = Map<string, Todo>
 
 // Desktop draws Buttons as its own native buttons: so the keys are pixels in the picture, and a see-through
 // click pad (a Client) over it says where a click lands.
-const CONTROLS = [['gear', 'gear']] as const // top right: the settings page holds the rest
+const CONTROLS = [['size', 'shrink'], ['gear', 'gear']] as const // top right: shrink to the status bar alone, and the settings page (which holds the rest)
 
 // Sounds: on unless /pixmage sound off (kept for every session); the music buttons play regardless.
 const lastSound = new Map<string, number>()
@@ -176,8 +176,9 @@ const volumeStep = (v: number) => VOLUMES.reduce((best, x, i) => (Math.abs(x - v
 const volume = { music: 1, sfx: 1 } // the ones picked: the music's, the sound effects'
 // No sound where Claude Code has no player (Windows, Linux): the sound settings are greyed out there, nothing plays.
 let soundless = false
+let quiet = false // the status bar alone shows: no fight to hear, only the focus timer's chime
 function sfx($: EngineInterface, on: boolean, name: Sfx) {
-  if (soundless || !on || !gate(lastSound, name, Date.now())) return
+  if (soundless || !on || (quiet && name !== 'pomodoro') || !gate(lastSound, name, Date.now())) return
   void $.audio.play({ asset: `sounds/${name}.wav` }, { gain: GAIN[name] * volume.sfx }).catch(() => {})
 }
 
@@ -324,7 +325,14 @@ function pokeAt(cols: number, f: number): 'clawd' | 'cat' | 'castle' | undefined
   return f >= clawd[0] && f <= clawd[1] ? 'clawd' : f >= cat[0] && f <= cat[1] ? 'cat' : f >= castle[0] && f <= castle[1] ? 'castle' : undefined
 }
 const COMPACT_STEPS = [0, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95] // off, or the conversation's fill to compact at (the settings page's slider)
-const CLOSE = [['hide', 'close']] as const // top left
+const CLOSE = [['hide', 'close']] as const // top left, on its own
+// The status bar alone: the black cat's cell (no cat to see) moves to the end as the plus that opens the picture
+// out again, so the bar keeps its size and its words theirs.
+const withPlus = (segs: StatusSeg[]): StatusSeg[] => {
+  const cat = segs.findIndex(sg => 'art' in sg)
+  const rest = cat > 0 ? [...segs.slice(0, cat - 1), ...segs.slice(cat + 2)] : segs // the cat, its count and the divider before it
+  return [...rest, { sep: true }, { text: ` ${ICON.grow} `, color: 0xffffff, id: 'size' }]
+}
 
 export const register: Register = (on, options) => {
   // The desktop row: Claude's current task (the default), the scribe, or work-log's state (machines that run it;
@@ -364,7 +372,12 @@ export const register: Register = (on, options) => {
   // What a press just changed, said in the picture for a moment (on the settings page's title line, else in the
   // message window) rather than in a toast, which the app heads with the mod's name.
   let notice: { text: string; until: number } | undefined
-  const say = (text: string) => { notice = { text, until: Date.now() + 2500 } }
+  // The picture's size, for every session: without its message row (the footer set to off); shrunk to the
+  // status bar alone (the minus key; the plus at the bar's end puts back what was there before).
+  let rowOff = false, mini = false
+  let toast: ((text: string) => void) | undefined // set once a hook has the engine
+  // A word in the message row; without one (it is off, or the picture shrunk, and the settings page closed), a toast.
+  const say = (text: string) => { if ((rowOff || mini) && scroll.target !== 1 && toast) toast(text); else notice = { text, until: Date.now() + 2500 } }
   // The focus timer lives in the shared store, so whichever session started it, each shows the same time left.
   let readPomo = async () => {}
   let budgetTimer: { cancel: () => void } | undefined
@@ -402,6 +415,9 @@ export const register: Register = (on, options) => {
     // (the slider being dragged here is left alone).
     readSettings = async () => {
       soundOn = (await getKept($, 'sound')) !== false
+      rowOff = (await getKept($, 'rowOff')) === true
+      mini = (await getKept($, 'mini')) === true
+      toast = text => $.ui.toast(text)
       lang = ((await getKept($, 'lang')) as Lang | undefined) ?? 'zh'
       uiLang = lang
       info.clock = ((await getKept($, 'clock')) as Info['clock']) ?? {}
@@ -509,7 +525,7 @@ export const register: Register = (on, options) => {
       // after, ~1.7 idle a while, then once a minute (the sky and the moon icon still turn), then none.
       const busy = working || game.acting() || game.mobs.length > 0
       const idleFor = busy ? 0 : Date.now() - lastActive
-      const every = Math.max(1, Math.round((busy ? 2 : idleFor > IDLE_FREEZE ? 600 : idleFor > IDLE_SLOW ? 6 : 3) * FX_PACE[fx]))
+      const every = quiet ? 600 : Math.max(1, Math.round((busy ? 2 : idleFor > IDLE_FREEZE ? 600 : idleFor > IDLE_SLOW ? 6 : 3) * FX_PACE[fx]))
       // Held still or stopped, it still redraws once its numbers move (usage, kills, the work log).
       const numbers = frame % 10 === 0 ? JSON.stringify([info.limits, info.budget, info.ctx, game.save, info.workLog, pomoUntil && Math.ceil((pomoUntil - Date.now()) / 1000)]) : shown
       const moved = numbers !== shown
@@ -816,13 +832,26 @@ export const register: Register = (on, options) => {
         say(`${t(lang, key === 'music' ? 'music' : 'sound')}：${Math.round(volume[key] * 100)}%`)
       }
       if (what === 'lang') { lang = nextLang(lang); uiLang = lang; keep($, 'lang', lang); say(t(lang, 'langSet')) }
+      // The minus key shrinks the picture to the status bar alone; the plus there puts it back as it was.
+      if (what === 'size') {
+        mini = !mini
+        if (mini) scroll.target = scroll.p = 0 // the settings page closes with it
+        keep($, 'mini', mini)
+        say(t(lang, mini ? 'sizeBar' : 'sizeFull'))
+      }
+      // The footer cycles its modes, then off (the picture without its message row), then back to the first.
       if (what === 'row') {
         const modes: RowMode[] = workLogHere ? ['todo', 'scribe', 'work-log'] : ['todo', 'scribe']
-        rowMode = modes[(modes.indexOf(rowMode) + 1) % modes.length]!
-        void storeRow($, rowMode).catch(() => {})
-        await loadRow($, info, rowMode, tasks)
-        say(t(lang, rowMode === 'scribe' ? 'scribeOn' : rowMode === 'todo' ? 'todoOn' : 'scribeOff'))
-        if (info.scribe && answer) void writeScribe($, info, prompt, answer, lang).then(fresh => { if (fresh) { flash('bulb', 2500); $.ui.invalidate('ui.render') } })
+        if (!rowOff && rowMode === modes[modes.length - 1]) { rowOff = true; say(t(lang, 'sizeNoRow')) }
+        else {
+          rowMode = rowOff ? modes[0]! : modes[(modes.indexOf(rowMode) + 1) % modes.length]!
+          rowOff = false
+          void storeRow($, rowMode).catch(() => {})
+          await loadRow($, info, rowMode, tasks)
+          say(t(lang, rowMode === 'scribe' ? 'scribeOn' : rowMode === 'todo' ? 'todoOn' : 'scribeOff'))
+          if (info.scribe && answer) void writeScribe($, info, prompt, answer, lang).then(fresh => { if (fresh) { flash('bulb', 2500); $.ui.invalidate('ui.render') } })
+        }
+        keep($, 'rowOff', rowOff)
       }
       $.ui.invalidate('ui.render')
       return {}
@@ -891,9 +920,12 @@ export const register: Register = (on, options) => {
       withLive()
       const now = new Date()
       // Like an RPG message window: a longer line wraps and the window grows to hold it.
-      const base = game.scene(cols, !working, [], fine, true, { hud: false, outfit })
+      // The status bar alone opens out to the whole picture while the settings page is out.
+      quiet = mini
+      const base = mini ? barOnly(cols, fine) : game.scene(cols, !working, [], fine, true, { hud: false, outfit })
       statusAt = []
-      const drawn = withStatusBar(withStrip(base, notice && scroll.target !== 1 ? [[{ text: `${ICON.star} ${notice.text}`, color: 0xffd75f }], [{ text: '', color: 0 }]] : stripRows(info, now, cols - 10, lang)), statusSegs(info, game.save, need(game.save.level), now, game.agentsRunning(), pomoUntil === undefined ? undefined : Math.max(0, pomoUntil - Date.now()), lang), now.getTime(), statusAt)
+      const segs = statusSegs(info, game.save, need(game.save.level), now, game.agentsRunning(), pomoUntil === undefined ? undefined : Math.max(0, pomoUntil - Date.now()), lang)
+      const drawn = withStatusBar(mini || rowOff ? base : withStrip(base, notice && scroll.target !== 1 ? [[{ text: `${ICON.star} ${notice.text}`, color: 0xffd75f }], [{ text: '', color: 0 }]] : stripRows(info, now, cols - 10, lang)), mini ? withPlus(segs) : segs, now.getTime(), statusAt)
       // The settings page, unrolled over the picture (the keys stay on top of it).
       const clockWord = info.clock?.countdown ? 'clockLeft' : info.clock?.h12 ? 'clock12' : 'clock24'
       const clocks = (['clock24', 'clock12', 'clockLeft'] as const).map(w => t(lang, w)), weeks = (['weekDay', 'weekDate', 'clockLeft'] as const).map(w => t(lang, w))
@@ -907,7 +939,7 @@ export const register: Register = (on, options) => {
           { id: 'sfxVol', mute: 'sound', muted: !soundOn, icon: 'setVolume', label: t(lang, 'sound'), value: pct(volume.sfx), slider: volumeStep(volume.sfx) / (VOLUMES.length - 1) },
           { id: 'track', mute: 'shuffle', muted: false, icon: music.shuffle ? 'setShuffle' : 'setTracks', label: t(lang, 'playMode'), value: clip(trackTitle(music.track), 11) }, // the key: repeat or shuffle; the name: the next track
         ] satisfies Card[]),
-        { id: 'row', icon: rowMode === 'scribe' ? 'quill' : rowMode === 'todo' ? 'memo' : 'calendar', label: t(lang, 'rowLabel'), value: t(lang, rowMode === 'scribe' ? 'scribe' : rowMode === 'todo' ? 'todo' : 'worklog') },
+        { id: 'row', icon: rowMode === 'scribe' ? 'quill' : rowMode === 'todo' ? 'memo' : 'calendar', label: t(lang, 'rowLabel'), value: rowOff ? t(lang, 'off') : t(lang, rowMode === 'scribe' ? 'scribe' : rowMode === 'todo' ? 'todo' : 'worklog') },
         ...(info.budget ? [ // through a gateway (LiteLLM): no 5H or 7D, but the month's budget and today, in their places
           { id: 'money', icon: 'coin', label: t(lang, 'monLabel'), value: t(lang, monWord), choices: mons },
           { id: 'today', icon: 'calendar', label: t(lang, 'todayLabel'), value: t(lang, todayWord), choices: todays },
@@ -923,19 +955,19 @@ export const register: Register = (on, options) => {
       const paged = withScroll(drawn, scroll.p >= 1 ? 1 : 1 - (1 - scroll.p) ** 2, notice?.text ?? t(lang, 'title'), cards, 'A', heads) // eased out
       const scene = paged.scene
       cardSpans = paged.cards
-      const spots = [
-        ...withButtons(scene, CLOSE.map(([, icon]) => icon), 'left'),
+      const spots = mini ? [] : [ // the status bar alone has no keys: its plus is in the bar
+        ...withButtons(scene, CLOSE.map(([id, icon]) => icon), 'left'), // the status bar alone: plus, to open it out again
         ...withButtons(scene, CONTROLS.map(([, icon]) => icon), 'right'),
       ]
       const ids = [...CLOSE, ...CONTROLS].map(([id]) => id)
-      keyAt = spots.map((k, i) => ({ id: ids[i]!, from: k.col / cols, to: (k.col + k.w) / cols }))
+      keyAt = spots.map((k, i) => ({ id: ids[i]!, from: k.col / scene.cols, to: (k.col + k.w) / scene.cols }))
       // The click pad covers the picture: rows enough for its height (a row about twice a column tall).
       // The click pad covers the picture. Its height in rows is a guess at first (a row about 2.4 columns tall),
       // and the lowest row the pointer is seen on corrects it (padBottom); the pad itself is made taller and clipped.
-      const size = `${e.props.bodyColumns}x${cols}x${scene.px.length}`
-      if (size !== padSize) { dlog(`resize ${padSize} -> ${size}`); padSize = size; padBottom = padRow = -1 } // a new size: the bottom seen before no longer holds
-      textRows = scene.px.length / (cols * fine * fine) / 2
-      guessRows = (e.props.bodyColumns * textRows * 2) / cols / (soundless ? 2.45 : 2.19) // a row's height in columns: 2.45 on Windows (measured to a fraction, 2026-11-26); 2.19 in the Mac app, which sends whole rows only (worked back from the clicks logged 2026-11-27: the picture 10.35–11 rows at 85 columns)
+      const shape = `${e.props.bodyColumns}x${cols}x${scene.px.length}`
+      if (shape !== padSize) { dlog(`resize ${padSize} -> ${shape}`); padSize = shape; padBottom = padRow = -1 } // a new size: the bottom seen before no longer holds
+      textRows = scene.px.length / (scene.cols * fine * fine) / 2
+      guessRows = (e.props.bodyColumns * textRows * 2) / scene.cols / (soundless ? 2.45 : 2.19) // a row's height in columns: 2.45 on Windows (measured to a fraction, 2026-11-26); 2.19 in the Mac app, which sends whole rows only (worked back from the clicks logged 2026-11-27: the picture 10.35–11 rows at 85 columns)
       const padRows = Math.ceil(guessRows * 1.3) + 1
       if (Date.now() - renderStart > 40) dlog(`frame took ${Date.now() - renderStart} ms${scroll.p > 0 ? ' (settings)' : ''}`)
       if (!musicKicked) { musicKicked = true; void tendMusic(); void $.session.id().then(id => $.store.set('focus:last', id)).catch(() => {}) } // the first session drawn plays, unless another already does; the one drawn last rings the chime
