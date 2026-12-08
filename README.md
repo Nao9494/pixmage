@@ -20,6 +20,17 @@ git clone https://github.com/Nao9494/pixmage ~/.claude/skills/pixmage
 
 開一個新對話，打 `/pixmage`。
 
+**放在哪裡，決定哪些對話看得到：**
+
+| 使用範圍 | 安裝位置 |
+|---|---|
+| 所有對話（推薦） | `~/.claude/skills/pixmage` |
+| 單一專案 | `那個專案/.claude/skills/pixmage`，只有在那個資料夾開的對話才會載入 |
+
+- 不要放進 `~/.claude/dev-mods/`。那是開發者模式給單一對話用的暫存資料夾，別的對話看不到，之後也可能被清掉。
+- 用官方帳號或第三方 gateway（例如 LiteLLM）登入，位置都一樣。
+- 如果公司有設定 `CLAUDE_CONFIG_DIR`，`~/.claude` 要換成那個路徑。
+
 ## 怎麼玩
 
 ### 怪物圖鑑

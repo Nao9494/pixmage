@@ -20,6 +20,17 @@ git clone https://github.com/Nao9494/pixmage ~/.claude/skills/pixmage
 
 Open a new conversation and type `/pixmage`.
 
+**Where you put it decides which conversations see it:**
+
+| Scope | Install location |
+|---|---|
+| All conversations (recommended) | `~/.claude/skills/pixmage` |
+| One project only | `your-project/.claude/skills/pixmage`; only conversations opened in that folder load it |
+
+- Do not put it in `~/.claude/dev-mods/`. That is developer mode's scratch folder for a single conversation: other conversations cannot see it, and it may be cleared later.
+- Signing in with a Claude account or through a third-party gateway (such as LiteLLM) makes no difference to the location.
+- If your company sets `CLAUDE_CONFIG_DIR`, use that path instead of `~/.claude`.
+
 ## How it works
 
 ### Monsters
