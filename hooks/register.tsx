@@ -880,6 +880,13 @@ export const register: Register = (on, options) => {
       if (debugOn) { dlog(`debug on: cols=${cols} textRows=${textRows} guessRows=${guessRows.toFixed(2)} padBottom=${padBottom}`); await flushDebug($) }
       return { text: debugOn ? `Debug log on: ${$.plugin.root}/debug.log (refreshed every 5 s). /pixmage debug off stops it.` : 'Debug log off.' }
     }
+    const castle = /^castle\s*(\d+)?$/i.exec(e.args.trim()) // a preview for this session only; the save is untouched
+    if (castle) {
+      const lv = castle[1] ? Math.max(1, Number(castle[1])) : undefined
+      game.previewCastle(lv)
+      $.ui.invalidate('ui.render')
+      return { text: lv ? `Castle preview: Lv ${lv} (this conversation only, your save is unchanged). /pixmage castle puts it back.` : 'Castle preview off.' }
+    }
     const compact = /^compact\s*(on|off)?$/i.exec(e.args.trim())
     if (compact) {
       compactAt = (compact[1] ? compact[1].toLowerCase() === 'on' : !compactAt) ? 80 : 0

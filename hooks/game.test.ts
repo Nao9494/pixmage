@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { glyph } from './font'
 import { ICON, iconGlyph } from './icons'
 import { wrapRows } from './hud'
+import { castleStage } from './hires'
 import { createGame, kindFor, ROWS, toCells, toSvg, withStrip } from './game'
 
 test('a kill gives xp and levels up at 5 xp', async () => {
@@ -221,4 +222,8 @@ test('a subagent wakes the black cat; a finished one counts as a boss', async ()
   expect(game.save).toEqual({ kills: 1, xp: 0, level: 2 })
   expect(game.agentEnd(false)).toBe(false) // a failed one counts for nothing
   expect(game.agentsRunning()).toBe(0)
+})
+
+test('the castle grows at levels 5, 10, 20, 35 and 50', async () => {
+  expect([1, 4, 5, 9, 10, 19, 20, 34, 35, 49, 50, 99].map(castleStage)).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5])
 })

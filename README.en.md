@@ -51,6 +51,7 @@ Each tool Claude uses brings its own monster, and Clawd answers each with a diff
 - **Levels**: level N needs N × 5 XP to go up. Levelling up has its own sound and sparkle.
 - **Subagents** bring no monster. The black cat wakes up to work alongside, pounces when the subagent finishes, and a success is worth 5 XP.
 - **One save** is shared by every conversation on the computer.
+- **The castle grows**: at levels 5, 10, 20, 35 and 50 the tent becomes a hut, a watchtower, a castle, a grand castle and finally a golden palace, with a big fireworks show each time.
 
 ### Clawd's looks and moves
 
@@ -108,6 +109,7 @@ If you use Claude through LiteLLM, 5H and 7D become this month's budget (MON) an
 - `/pixmage sound on|off`: sound effects.
 - `/pixmage clock 24|12|left`: the 5H reset time format.
 - `/pixmage compact on|off`: run `/compact` automatically at 80% full. For another level, use the slider on the settings page.
+- `/pixmage castle 50`: preview the castle at any level (this conversation only; your save is unchanged). `/pixmage castle` puts it back.
 
 ## Your own music
 

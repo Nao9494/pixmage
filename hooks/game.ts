@@ -1,5 +1,5 @@
 // Pure game logic: no $, so it is testable on its own.
-import { drawHires, type Outfit } from './hires'
+import { castleAt, castleStage, drawHires, type Outfit } from './hires'
 import { glyph, GLYPH_H } from './font'
 import { ICON, type IconName } from './icons'
 import { encodePng, pngCache } from './png'
@@ -154,8 +154,9 @@ export type CatState = { state: 'sleep' | 'sit' | 'arch' | 'leap' | 'return' | '
 // A click on Clawd or the cat: which little reaction (`n`, taking turns) and how far through it (`t`, 0..1).
 export type Poke = { who: 'clawd' | 'cat' | 'castle'; n: number; t: number }
 export const POKE_TICKS = 25
+export const GROW_TICKS = 60 // the castle reached a new stage: its longer show
 // Where Clawd and the cat sit across the picture (shares of its width, fine mode), for the click pad.
-export const pokeSpans = (cols: number) => ({ clawd: [(HERO_X * 2) / (cols * 2), (HERO_X * 2 + 21) / (cols * 2)] as const, cat: [(HERO_X * 2 + 22) / (cols * 2), (HERO_X * 2 + 44) / (cols * 2)] as const, castle: [(Math.round(cols * 0.32) - 1.6) / cols, (Math.round(cols * 0.32) + 7.6) / cols] as const }) // the castle: as hires.ts draws it
+export const pokeSpans = (cols: number) => ({ clawd: [(HERO_X * 2) / (cols * 2), (HERO_X * 2 + 21) / (cols * 2)] as const, cat: [(HERO_X * 2 + 22) / (cols * 2), (HERO_X * 2 + 44) / (cols * 2)] as const, castle: [(castleAt(cols) - 5.5) / cols, (castleAt(cols) + 11.5) / cols] as const }) // the castle: as hires.ts draws it, at its widest
 export type Action = 'stretch' | 'scroll' | 'level' | 'pack' | 'ask'
 const ACTION_RANK: Record<Action, number> = { stretch: 0, scroll: 1, level: 2, pack: 3, ask: 4 }
 export const ACTION_TICKS = 54 // one pass of 18 frames, a frame every 3 ticks (the desktop redraws at ~3 fps)
@@ -181,6 +182,8 @@ export function createGame(save: Save) {
   let gifts = 0 // springs so far: every other one, the cat comes back with a fish instead of a pat
   let queued = 0 // finished subagents the cat has yet to spring for
   let poke: { who: Poke['who']; n: number; from: number } | undefined // the last click on one of them
+  let grew: number | undefined // the tick the castle reached a new stage
+  let viewLevel: number | undefined // /pixmage castle <level>: the castle drawn for another level, this session only (the save is untouched)
   const pokes = { clawd: 0, cat: 0, castle: 0 } // clicks so far, so the reactions take turns
 
   // What the cat does: after a subagent ends, a spring at the foe (15 ticks), the walk back (20; with a fish
@@ -217,11 +220,13 @@ export function createGame(save: Save) {
       save.kills += 1
       save.xp += KINDS[mob.kind].xp
       let leveled = false
+      const was = castleStage(save.level)
       while (save.xp >= need(save.level)) {
         save.xp -= need(save.level)
         save.level += 1
         leveled = true
       }
+      if (castleStage(save.level) !== was) grew = tick // the castle grew: its show
       return leveled
     },
     // The turn ended: a monster still waiting on its call (stopped, or never answered) runs off.
@@ -235,7 +240,7 @@ export function createGame(save: Save) {
       if (action?.name === name) action.until = Math.min(action.until, tick + tail)
     },
     acting() {
-      return (action !== undefined && action.until > tick) || (poke !== undefined && tick < poke.from + POKE_TICKS) // a reaction to a click plays smoothly too
+      return (action !== undefined && action.until > tick) || (poke !== undefined && tick < poke.from + POKE_TICKS) || (grew !== undefined && tick < grew + GROW_TICKS) // a reaction to a click plays smoothly too
     },
     // A subagent starts: the black cat wakes. It finishes: the cat springs, and a success is worth a boss's xp.
     // True on level up.
@@ -251,11 +256,15 @@ export function createGame(save: Save) {
       save.kills += 1
       save.xp += xp
       let leveled = false
+      const was = castleStage(save.level)
       while (save.xp >= need(save.level)) { save.xp -= need(save.level); save.level += 1; leveled = true }
+      if (castleStage(save.level) !== was) grew = tick // the castle grew: its show
       return leveled
     },
     // A refused call: the hexagon ward rises before Clawd for `ticks`.
     // A click on Clawd or the cat: a short reaction, a different one each time.
+    // /pixmage castle <level>: show that level's castle and its new-stage show; no level puts the real one back.
+    previewCastle(level?: number) { viewLevel = level; grew = tick },
     poke(who: Poke['who']) { poke = { who, n: pokes[who]++ % 3, from: tick } },
     ward(ticks = 20) {
       ward = { from: tick, until: tick + ticks }
@@ -318,7 +327,7 @@ export function createGame(save: Save) {
       const floats: { col: number; row: number; text: string; color?: number }[] = []
       const hiPx = fine > 1
         ? drawHires({
-          cols, rows: PX_ROWS + HI_SKY * 2, k: fine, tick, swing, sleeping, hour: hourNow(), action: shownAction(), ward: ward && tick < ward.until ? (tick - ward.from) / (ward.until - ward.from) : undefined, outfit: opts.outfit, cat: catNow(), poke: poke && tick < poke.from + POKE_TICKS ? { who: poke.who, n: poke.n, t: (tick - poke.from) / POKE_TICKS } : undefined, heroX: HERO_X, feet: FEET + HI_SKY * 2, hudFrom, sky: SKY,
+          cols, rows: PX_ROWS + HI_SKY * 2, k: fine, tick, swing, sleeping, hour: hourNow(), level: viewLevel ?? save.level, grow: grew !== undefined && tick < grew + GROW_TICKS ? (tick - grew) / GROW_TICKS : undefined, action: shownAction(), ward: ward && tick < ward.until ? (tick - ward.from) / (ward.until - ward.from) : undefined, outfit: opts.outfit, cat: catNow(), poke: poke && tick < poke.from + POKE_TICKS ? { who: poke.who, n: poke.n, t: (tick - poke.from) / POKE_TICKS } : undefined, heroX: HERO_X, feet: FEET + HI_SKY * 2, hudFrom, sky: SKY,
           mobs: mobs.map(m => ({ id: m.id, x: m.x, w: widthOf(m.kind), kind: m.kind, state: m.state, fade: m.fade, hp: m.hp, maxHp: KINDS[m.kind].hp, hurt: m.hurt, lift: KINDS[m.kind].lift })),
         })
         : undefined

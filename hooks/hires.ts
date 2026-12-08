@@ -18,6 +18,8 @@ export type HiState = {
   outfit?: Outfit // the hat by model, the wand by effort
   cat?: CatState // the black cat by Clawd (game.ts says what it is doing)
   poke?: Poke // a click on Clawd or the cat: its little reaction
+  level?: number // the shared level: the castle grows with it (castleStage)
+  grow?: number // the castle just reached a new stage: its show, 0 to 1
   mobs: readonly HiMob[]; heroX: number; feet: number; hudFrom: number; sky: readonly number[]
 }
 
@@ -48,6 +50,12 @@ const mix = (a: number, b: number, t: number) => {
   return (ch(16) << 16) | (ch(8) << 8) | ch(0)
 }
 const hash = (n: number) => ((Math.imul(n ^ 0x9e3779b9, 0x85ebca6b) >>> 0) % 1000) / 1000
+
+// The castle's stage for a level: a tent, a hut, a watchtower, the castle, a grand castle, a golden palace.
+// The castle's x: between the cat and the moon, its widest stage clear of both.
+export const castleAt = (cols: number) => Math.round(cols * 0.36)
+export const CASTLE_LEVELS = [1, 5, 10, 20, 35, 50] as const
+export const castleStage = (level: number) => Math.max(0, CASTLE_LEVELS.filter(l => level >= l).length - 1)
 
 export function drawHires(s: HiState): Int32Array {
   const { cols, rows, k, tick } = s
@@ -136,67 +144,146 @@ export function drawHires(s: HiState): Int32Array {
     })
   }
   const hill = (u: number) => G - 4.5 - 2 * Math.sin(u / 9) - Math.sin(u / 4)
-  const castleX = Math.round(cols * 0.32)
-  const castle = mix(w.hill, 0x000000, 0.28)
+  const castleX = castleAt(cols)
+  const castle = mix(w.hill, 0x000000, 0.28 + 0.3 * w.stars) // darker by night, so its top stands out from the sky
   const roof = mix(castle, 0x6e3a9a, 0.35)
   for (let X = 0; X < W; X++) {
     const u = (X + 0.5) / k
     for (let Y = Math.floor(hill(u) * k); Y < G * k; Y++) set(X, Y, w.hill)
   }
-  // A castle on the hill: a keep with battlements, a gate, two towers with pointed roofs, and a
-  // central spire with a pennant. Its tip stays below the HUD text row: scene rows 0-1, y < 4.
-  const solid = { line: castle, dark: castle, base: castle, light: castle }
-  const R = { line: roof, dark: roof, base: roof, light: roof }
+  // The castle on the hill grows with the shared level (castleStage): a tent, a hut, a watchtower,
+  // the castle (a keep with battlements, a gate, two towers and a central spire), a grand castle with
+  // outer walls, and at last a golden palace. Its tip stays below the HUD text row: scene rows 0-1, y < 4.
+  const stage = castleStage(s.level ?? 1)
+  const flat = (c: number): Ramp => ({ line: c, dark: c, base: c, light: c })
+  const gold = mix(castle, 0xffc83d, 0.65)
+  // A dark silhouette at every stage, so it reads against the sky; the palace alone is pale stone, lit along its left edges.
+  const stone = stage === 5 ? mix(mix(w.hill, 0, 0.28), 0xe0d4ff, 0.25) : castle
+  const solid = flat(stone)
+  const R = flat(stage === 5 ? gold : roof)
+  const shut = flat(mix(stone, 0, 0.4)) // a gate or a doorway
   const cb = G - 1.5 // the castle's base, behind the near hills
-  const flagTop = 4.5 // the pennant's tip
-  const H0 = cb - flagTop // the castle's full height
+  const H0 = cb - 4.5 // the castle's full height, up to the pennant's tip
   const at = (f: number) => cb - H0 * f // a height as a fraction of the whole
-  box(castleX, at(0.42), castleX + 6, cb, 0, solid)                                 // keep
-  for (let i = 0; i < 4; i++) box(castleX + 0.1 + i * 1.6, at(0.47), castleX + 0.9 + i * 1.6, at(0.42), 0, solid)
-  for (const tx of [-1.6, 6.2]) {
-    box(castleX + tx, at(0.6), castleX + tx + 1.4, cb, 0, solid)                    // side towers
-    tri(castleX + tx + 0.7, at(0.8), castleX + tx - 0.4, at(0.6), castleX + tx + 1.8, at(0.6), R)
+  const CX = (dx: number) => castleX + dx
+  const crenels = (x0: number, x1: number, y: number) => {
+    for (let x = x0 + 0.1; x + 0.8 <= x1 + 0.05; x += 1.6) box(CX(x), at(y + 0.05), CX(x + 0.8), at(y), 0, stage === 5 ? flat(gold) : solid)
   }
-  box(castleX + 2.3, at(0.72), castleX + 3.7, at(0.42), 0, solid)                   // central spire
-  tri(castleX + 3.0, at(0.92), castleX + 1.9, at(0.72), castleX + 4.1, at(0.72), R)
-  box(castleX + 2.92, flagTop, castleX + 3.12, at(0.92), 0, solid)                      // flagpole
-  // Clicked: the pennant flaps, every window lights up in turn, and fireworks burst either side of the spire.
-  const cheer = s.poke?.who === 'castle' ? s.poke : undefined
+  const towerRoof = (x: number, w: number, foot: number, tip: number) => tri(CX(x + w / 2), at(tip), CX(x - 0.4), at(foot), CX(x + w + 0.4), at(foot), R)
+  let pole: [number, number, number] // the main flagpole: x, its foot, its tip
+  let winAt: [number, number][]
+  if (stage === 0) { // a tent with its flap open
+    tri(CX(3), at(0.42), CX(0.4), cb, CX(5.6), cb, R)
+    tri(CX(3), at(0.22), CX(2.2), cb, CX(3.8), cb, shut)
+    pole = [2.92, at(0.42), at(0.62)]; winAt = [[2.78, at(0.1)]] // a lantern in the doorway
+  } else if (stage === 1) { // a hut: walls, a roof, a chimney, a door
+    box(CX(4.0), at(0.5), CX(4.6), at(0.3), 0, solid)
+    box(CX(1), at(0.28), CX(5), cb, 0, solid)
+    tri(CX(3), at(0.52), CX(0.3), at(0.28), CX(5.7), at(0.28), R)
+    box(CX(2.6), cb - 1.6, CX(3.4), cb, 0.3, shut)
+    pole = [2.92, at(0.52), at(0.7)]; winAt = [[1.5, at(0.2)], [4.0, at(0.2)]]
+  } else if (stage === 2) { // a watchtower behind a low wall
+    box(CX(0.4), at(0.25), CX(5.4), cb, 0, solid); crenels(0.4, 3.4, 0.25)
+    box(CX(3.4), at(0.62), CX(5.6), cb, 0, solid)
+    towerRoof(3.4, 2.2, 0.62, 0.84)
+    box(CX(1.4), cb - 1.8, CX(2.4), cb, 0.45, shut)
+    pole = [4.42, at(0.84), at(0.98)]; winAt = [[4.27, at(0.48)], [4.27, at(0.25)]]
+  } else if (stage === 5) { // the golden palace: a row of tall pointed towers, close together, over a tall keep
+    const lit = flat(mix(stone, 0xd2c0ff, 0.35)), shine = flat(mix(gold, 0xfff0d0, 0.45))
+    const wall = (x0: number, top: number, x1: number, bottom = cb) => { box(CX(x0), top, CX(x1), bottom, 0, solid); box(CX(x0), top, CX(x0 + 0.5), bottom, 0, lit) } // its left edge catches the light
+    const spire = (x: number, w: number, top: number, tip: number) => { // a tower, a gold roof wider than it, a light on the roof's left slope
+      wall(x, at(top), x + w)
+      tri(CX(x + w / 2), at(tip), CX(x - 0.5), at(top), CX(x + w + 0.5), at(top), R)
+      box(CX(x + w / 2 - 0.25), at(tip), CX(x + w / 2 + 0.25), at(tip) + 0.5, 0, shine)
+    }
+    wall(-3.5, at(0.3), 9.5) // the curtain wall between the outer towers
+    for (const x of [-5.0, 9.5]) spire(x, 1.5, 0.6, 0.82)          // outer towers
+    for (const x of [-2.5, 7.0]) spire(x, 1.5, 0.68, 0.92)           // side towers
+    wall(-1, at(0.54), 7)                                           // the keep: wide enough for a window, a banner, the gate, a banner, a window, each a step apart
+    box(CX(-1.2), at(0.54), CX(7.2), at(0.54) + 0.5, 0, flat(gold)) // its gold eave
+    box(CX(-1.2), at(0.54), CX(7.2), at(0.54) + 0.25, 0, shine)
+    spire(2.0, 2.0, 0.76, 1.0)                                      // the great central tower
+    box(CX(2.0), cb - 3.0, CX(4.0), cb, 0, shut)                    // the gate, its top corners cut for an arch
+    box(CX(2.0), cb - 3.0, CX(2.5), cb - 2.5, 0, solid); box(CX(3.5), cb - 3.0, CX(4.0), cb - 2.5, 0, solid)
+    for (const bx of [1.0, 4.5]) { // long banners either side of the gate, each under a gold cap
+      box(CX(bx), at(0.5), CX(bx + 0.5), at(0.15), 0, flat(0xc83c5a))
+      box(CX(bx - 0.25), at(0.5), CX(bx + 0.75), at(0.5) + 0.5, 0, flat(gold))
+    }
+    pole = [2.92, at(1.0), at(1.0)]
+    winAt = [[0, at(0.3)], [5.5, at(0.3)], [2.75, at(0.68)], [-2.0, at(0.5)], [7.5, at(0.5)], [-4.5, at(0.42)], [10.0, at(0.42)]]
+  } else { // the castle; from stage 4 its outer walls and corner towers
+    if (stage >= 4) {
+      for (const [x0, x1] of [[-3.4, -1.6], [7.6, 9.4]] as const) { box(CX(x0), at(0.25), CX(x1), cb, 0, solid); crenels(x0, x1, 0.25) }
+      for (const tx of [-4.4, 8.8]) {
+        box(CX(tx), at(0.45), CX(tx + 1.2), cb, 0, solid); towerRoof(tx, 1.2, 0.45, 0.62)
+      }
+    }
+    box(CX(0), at(0.42), CX(6), cb, 0, solid); crenels(0, 6.4, 0.42)                // keep
+    for (const tx of [-1.6, 6.2]) {
+      box(CX(tx), at(0.6), CX(tx + 1.4), cb, 0, solid); towerRoof(tx, 1.4, 0.6, 0.8)  // side towers
+    }
+    box(CX(2.3), at(0.72), CX(3.7), at(0.42), 0, solid)                                // central spire
+    towerRoof(2.3, 1.4, 0.72, 0.92)
+    box(CX(2.4), cb - 2.2, CX(3.6), cb, 0.55, shut)                                   // gate
+    pole = [2.92, at(0.92), at(1)]
+    winAt = [[0.9, at(0.3)], [4.6, at(0.3)], [-1.1, at(0.5)], [6.7, at(0.5)], [2.75, at(0.6)]]
+    if (stage >= 4) winAt.push([-4.05, at(0.3)], [9.15, at(0.3)])
+  }
+  const [poleX, poleFoot, flagTop] = pole
+  if (stage < 5) box(CX(poleX), flagTop, CX(poleX + 0.2), poleFoot, 0, solid)          // flagpole
+  // Clicked, or a new stage reached: the pennants flap, every window lights up in turn, and fireworks burst.
+  const cheer = s.poke?.who === 'castle' ? s.poke : s.grow !== undefined ? { n: 0, t: s.grow } : undefined
   const wave = cheer ? Math.floor(tick / 2) % 4 : -1 // four steps of a pennant in the wind: longer, its tip up and down
-  const tipX = wave < 0 ? 4.6 : [5.4, 5.0, 5.6, 4.9][wave]!, tipY = wave < 0 ? 0.4 : [0.4, 1.2, 0.5, -0.3][wave]!
-  tri(castleX + 3.12, flagTop, castleX + 3.12, flagTop + (wave < 0 ? 0.8 : 1.1), castleX + tipX, flagTop + tipY, { line: 0xff6a8a, dark: 0xff6a8a, base: 0xff6a8a, light: 0xff6a8a })
-  box(castleX + 2.4, cb - 2.2, castleX + 3.6, cb, 0.55, { ...solid, base: mix(castle, 0, 0.4), line: mix(castle, 0, 0.4) }) // gate
-  const winAt: [number, number][] = [[0.9, at(0.3)], [4.6, at(0.3)], [-1.1, at(0.5)], [6.7, at(0.5)], [2.75, at(0.6)]]
-  // Lit at night; by day the same windows are dark openings in the stone.
-  const pane = w.windows ? 0xffd26e : mix(castle, 0x000000, 0.45)
+  const tipX = wave < 0 ? 1.6 : [2.4, 2.0, 2.6, 1.9][wave]!, tipY = wave < 0 ? 0.4 : [0.4, 1.2, 0.5, -0.3][wave]!
+  const pennant = stage === 5 ? 0xffd75f : 0xff6a8a
+  if (stage < 5) tri(CX(poleX + 0.2), flagTop, CX(poleX + 0.2), flagTop + (wave < 0 ? 0.8 : 1.1), CX(poleX + 0.2 + tipX), flagTop + tipY, flat(pennant))
+  // Lit at night; by day the same windows are dark openings in the stone. The palace's are lit always.
+  const pane = w.windows || stage === 5 ? 0xffd26e : mix(stone, 0x000000, 0.45)
   winAt.forEach(([wx, wy], i) => {
     const c = cheer && cheer.t * winAt.length * 1.5 > i ? 0xffe28a : pane // lit one after another
-    box(castleX + wx, wy, castleX + wx + 0.45, wy + 0.8, 0.05, { line: c, dark: c, base: c, light: c })
+    box(castleX + wx, wy, castleX + wx + 0.45, wy + 0.8, 0.05, flat(c))
   })
-  if (cheer) { // two small bursts, the second a beat later, in the click's colour
-    const colors = [[0xffd75f, 0xfff3c4], [0xff8ab4, 0xffd0e0], [0x8adcff, 0xe0f6ff]][cheer.n % 3]!
-    for (const [bx, by, delay] of [[castleX - 2.6, 4.6, 0], [castleX + 8.8, 4.2, 0.3]] as const) { // high in the sky, clear of the towers
-      const p = (cheer.t - delay) / 0.6
-      if (p <= 0 || p >= 1) continue
-      const r = 0.4 + p * 2.2
-      for (let a = 0; a < 8; a++) {
-        const x = bx + Math.cos((a / 8) * Math.PI * 2) * r, y = by + Math.sin((a / 8) * Math.PI * 2) * r * 0.8
+  if (stage === 5) { // the palace sparkles: a gold star atop the spire and twinkles drifting around it
+    const pulse = 0.5 + 0.5 * Math.sin(tick / 4), star = flat(mix(0xffc83d, 0xffffff, pulse)), ty = at(1.0)
+    box(CX(2.75), ty - 1.5, CX(3.25), ty, 0, star); box(CX(2.25), ty - 1.0, CX(3.75), ty - 0.5, 0, star) // a gold cross-star on the tip
+    const flap = wave < 0 ? Math.floor(tick / 6) % 2 : wave % 2 // the pennants lift a little now and then, and fly when cheered
+    box(CX(3.25), ty - 1.5, CX(4.25 + flap * 0.5), ty - 1.0, 0, flat(0xe6cab7)); box(CX(4.25 + flap * 0.5), ty - 1.5, CX(4.75 + flap * 0.5), ty - 1.0, 0, flat(0xf6e6dc)) // a long cream pennant off the star
+    for (const [x, tip, c] of [[-1.75, 0.92, 0xff8ab4], [7.75, 0.92, 0x8adcff], [-4.25, 0.82, 0x8adcff], [10.25, 0.82, 0xff8ab4]] as const) { // a small pennant on every tower
+      const y = at(tip) - 0.5
+      box(CX(x), y - 0.5, CX(x + 0.5), y + 0.5, 0, flat(gold))
+      box(CX(x + 0.5), y - 0.5, CX(x + 1.5), y, 0, flat(c)); box(CX(x + 1.5), y - 0.5 + flap * 0.5, CX(x + 2.0), y + flap * 0.5, 0, flat(c))
+    }
+    const ph = tick % 40 // one twinkle now and then, between the towers
+    if (ph < 8) { const c = mix(0xbedcff, 0xffffff, Math.sin((ph / 8) * Math.PI)); set(Math.round(CX(5.2) * k), Math.round(at(0.95) * k), c) }
+  }
+  if (cheer) { // a click: two small bursts. A new stage: a longer show of bursts up and down the sky.
+    const grand = s.grow !== undefined && s.poke?.who !== 'castle'
+    const shots: readonly (readonly [number, number, number])[] = grand
+      ? [[castleX - 2.6, 4.6, 0], [castleX + 8.8, 4.2, 0.12], [castleX + 3, 3.4, 0.24], [castleX - 5, 5.6, 0.38], [castleX + 11, 5.2, 0.5], [castleX + 1, 4.0, 0.62], [castleX + 6, 3.8, 0.7]]
+      : [[castleX - 2.6, 4.6, 0], [castleX + 8.8, 4.2, 0.3]]
+    const span = grand ? 0.28 : 0.6
+    shots.forEach(([bx, by, delay], si) => {
+      const colors = [[0xffd75f, 0xfff3c4], [0xff8ab4, 0xffd0e0], [0x8adcff, 0xe0f6ff]][(cheer.n + si) % 3]!
+      const p = (cheer.t - delay) / span
+      if (p <= 0 || p >= 1) return
+      const r = 0.4 + p * (grand ? 2.8 : 2.2), rays = grand ? 12 : 8
+      for (let a = 0; a < rays; a++) {
+        const x = bx + Math.cos((a / rays) * Math.PI * 2) * r, y = by + Math.sin((a / rays) * Math.PI * 2) * r * 0.8 + (grand ? p * p * 0.8 : 0)
         const c = colors[(a + Math.floor(tick / 2)) % 2]!
         for (let dy = 0; dy < Math.max(1, k / 2); dy++) for (let dx = 0; dx < Math.max(1, k / 2); dx++) set(Math.round(x * k) + dx, Math.round(y * k) + dy, c)
       }
       if (p < 0.3) set(Math.round(bx * k), Math.round(by * k), 0xffffff) // the spark at its centre
-    }
+    })
   }
+  // The near meadow. Under the castle it levels out at the castle's foot, so the whole castle, gate and all,
+  // stands on the grass: neither buried in a rise nor hanging over a dip. It eases back to the rolling line
+  // either side.
+  const kx0 = castleX - (stage >= 4 ? 7.5 : 4.5), kx1 = castleX + (stage >= 4 ? 13.5 : 10), kmid = (kx0 + kx1) / 2, khalf = (kx1 - kx0) / 2
   for (let X = 0; X < W; X++) {
-    const u = (X + 0.5) / k
-    for (let Y = Math.floor((G - 1.5 - Math.sin(u / 6 + 1)) * k); Y < G * k; Y++) set(X, Y, w.near)
-  }
-  // A knoll of the near meadow under the castle: where the meadow dips, the castle's foot would show
-  // standing on nothing. The knoll rises over its base, so it stands on the grass.
-  const kx0 = castleX - 5, kx1 = castleX + 10, kmid = (kx0 + kx1) / 2, khalf = (kx1 - kx0) / 2
-  for (let X = Math.floor(kx0 * k); X < Math.ceil(kx1 * k); X++) {
-    const d = ((X + 0.5) / k - kmid) / khalf
-    for (let Y = Math.floor((cb - 0.3 + 1.6 * d * d) * k); Y < G * k; Y++) set(X, Y, w.near)
+    const u = (X + 0.5) / k, roll = G - 1.5 - Math.sin(u / 6 + 1)
+    const d = Math.abs(u - kmid) / khalf, e = d >= 1 ? 1 : d <= 0.75 ? 0 : ((d - 0.75) / 0.25) ** 2 * (3 - 2 * ((d - 0.75) / 0.25))
+    const top = (cb - 0.1) * (1 - e) + roll * e
+    for (let Y = Math.floor(top * k); Y < G * k; Y++) set(X, Y, w.near)
   }
   for (const [fx, tall, col] of [[0.5, 3.5, 0x78dcff], [0.54, 2.5, 0xc88cff], [0.83, 4, 0xff8cdc], [0.66, 3, 0x8cf0c8]] as const) {
     const cx = cols * fx, lit = mix(mix(col, w.near, 0.5), col, w.crystal)
@@ -269,7 +356,7 @@ export function drawHires(s: HiState): Int32Array {
     else if (state === 'sit') cat.push({ art: CAT_MORE.swish[SWISH_LOOP[Math.floor(tick / 2) % SWISH_LOOP.length]!]!, at: 23, behind: !idle }) // behind his swing, so the wand and the spell show // close by him, facing him, its tail swishing
     else if (!napping) cat.push({ art: sleepy, at: 25 })
     else if (idleAct === 'book') cat.push({ art: CAT_MORE.peek[Math.floor(tick / 10) % 2]!, at: 25 })
-    else if (idleAct === 'tease') cat.push({ art: CAT_MORE.paw[teaseStep]!, at: 27 })
+    else if (idleAct === 'tease') cat.push({ art: CAT_MORE.paw[teaseStep]!, at: 27, behind: true }) // behind, so the wand it paws at shows over it
     else if (idleAct === 'nap') cat.push({ art: sleepy, at: 16, behind: true })
     else if (idleAct === 'rub') { // walks over, then rubs its head on him; a heart now and then
       const phase = tick % 120
@@ -307,6 +394,10 @@ export function drawHires(s: HiState): Int32Array {
     if (color === undefined) return
     for (let dy = 0; dy < p; dy++) for (let dx = 0; dx < p; dx++) set(hx * k + (c - shift) * p + dx, top + r * p + dy, color)
   }))
+  // The cat in front of him (all but the nap), then a heart or a fish.
+  for (const c of cat) if (!c.behind) drawCat(c)
+  for (const e of extras) drawCat({ art: e.art, at: e.at, lift: e.up })
+  // The spell last, so it flies in front of the cat rather than behind it.
   if (!idle) {
     // A spell from the wand's star, its kind chosen by the foe: fire for slimes, lightning for
     // bats, frost for mushrooms, holy light for ghosts, and a star burst for the boss.
@@ -317,9 +408,6 @@ export function drawHires(s: HiState): Int32Array {
     const t = 1 - s.swing / 6 // 0 as the spell leaves the wand, 1 as it lands (CAST_TICKS)
     castSpell(foe?.kind ?? 'slime', sx, sy, tx, ty, t, tick, dot, fill)
   }
-  // The cat in front of him (all but the nap), then a heart or a fish.
-  for (const c of cat) if (!c.behind) drawCat(c)
-  for (const e of extras) drawCat({ art: e.art, at: e.at, lift: e.up })
   if (s.ward !== undefined) drawWard(s.ward, hx, G, tick, fill)
 
   // Monsters: pixel sprites in the wizard's own style (sprites at the end of the file).
