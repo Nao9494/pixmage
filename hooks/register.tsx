@@ -121,16 +121,6 @@ async function setWindow($: EngineInterface, info: Info, args: string) {
   return r.text ?? ''
 }
 
-// The settings page's 壓縮門檻: the app's question box, a few windows or any number typed under Other.
-async function askWindow($: EngineInterface, info: Info, lang: Lang, say: (text: string) => void) {
-  const auto = t(lang, 'windowAuto')
-  const answer = await $.ui.ask(t(lang, 'windowAsk'), { header: t(lang, 'compact'), options: [auto, ...[200_000, 400_000, 1_000_000].map(n => tokensShort(n, lang))] }).catch(() => undefined)
-  if (answer === undefined) return
-  const args = parseWindow(answer)
-  if (!args) { say(t(lang, 'windowBad', answer)); return }
-  say(await setWindow($, info, args))
-}
-
 // A debug log (/pixmage debug on): clicks, how long they and the frames took, and failures, kept in memory and
 // written to debug.log in the mod's folder every few seconds, to find what goes wrong on another machine.
 let debugOn = false, debugDirty = false
@@ -844,10 +834,11 @@ export const register: Register = (on, options) => {
         keep($, 'week', info.week)
         say(`${t(lang, 'weekLabel')}：${t(lang, info.week.countdown ? 'clockLeft' : info.week.date ? 'weekDate' : 'weekDay')}`)
       }
-      if (what === 'compact') { // along the slider: the step there, set once it rests; elsewhere on the row: any number, typed
-        const at = sliderAt(cardSpans, 'compact', f)
-        if (at === undefined) { if (!d.drag) void askWindow($, info, lang, say); return {} }
-        const steps = windowSteps(info.ctxModel), next = steps[Math.round(at * (steps.length - 1))]!
+      if (what === 'compact') { // along the slider: the step there; elsewhere on the row: the next step. Set once it rests
+        const at = sliderAt(cardSpans, 'compact', f), steps = windowSteps(info.ctxModel)
+        const now = windowPick ?? (info.ctxAuto !== false ? 0 : steps.reduce((b, s) => (Math.abs(s - (info.ctxMax ?? 0)) < Math.abs(b - (info.ctxMax ?? 0)) ? s : b), steps[1]!))
+        const next = at !== undefined ? steps[Math.round(at * (steps.length - 1))]! : d.drag ? now : steps[(steps.indexOf(now) + 1) % steps.length]!
+        if (next === (windowPick ?? now)) return {}
         if (next === windowPick) return {}
         windowPick = next
         const n = ++windowSet

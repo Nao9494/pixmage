@@ -99,7 +99,7 @@ If you use Claude through LiteLLM, 5H and 7D become this month's budget (MON) an
 - Music and sound volume; the speaker key mutes.
 - Music: the left key switches between repeat-one and shuffle; click the title for the next track.
 - The message row mode (or off), and the 5H and 7D time formats (MON and TODAY in LiteLLM mode).
-- Auto-compact window: the settings page's slider, from Auto up to 1M in 100K steps, runs `/autocompact` for you when you let go. Click the row's text to type any number (e.g. `555555`, `350k`). It is the same setting as the app's auto-compact window (Context panel, top right).
+- Auto-compact window: the settings page's slider, from Auto up to 1M in 100K steps, runs `/autocompact` for you when you let go. For any other number (e.g. `555555`), use `/pixmage window` below. It is the same setting as the app's auto-compact window (Context panel, top right).
 - CTX is measured the way the app's Context panel measures it; click CTX to show the compact window instead (e.g. `400K`).
 - Language: 中文, English, 日本語.
 - Display: power saving, standard, smooth.

@@ -62,7 +62,6 @@ const S = {
   compact: { zh: '自動壓縮', en: 'Compact at', ja: '自動圧縮' },
   ctxPct: { zh: '顯示用量', en: 'how full', ja: '使用量' },
   ctxMax: { zh: '顯示壓縮門檻', en: 'the compact window', ja: '圧縮しきい値' },
-  windowAsk: { zh: '對話塞到多少 token 時自動壓縮？（「其他」可以打任意數字，例如 555555 或 35萬）', en: 'Compact the conversation at how many tokens? (Other takes any number, e.g. 555555 or 350k)', ja: '何トークンで自動圧縮しますか？（「その他」に好きな数字、例：555555、35万）' },
   windowAuto: { zh: '自動', en: 'Auto', ja: '自動' },
   windowBad: { zh: '看不懂「{0}」：請打數字（例如 555555、35萬）或「自動」', en: 'Could not read "{0}": a number (555555, 350k) or auto', ja: '「{0}」が読めません：数字（555555、35万）か「自動」' },
   fx: { zh: '顯示效果', en: 'Motion', ja: '表示効果' },
