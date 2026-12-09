@@ -99,7 +99,8 @@ If you use Claude through LiteLLM, 5H and 7D become this month's budget (MON) an
 - Music and sound volume; the speaker key mutes.
 - Music: the left key switches between repeat-one and shuffle; click the title for the next track.
 - The message row mode (or off), and the 5H and 7D time formats (MON and TODAY in LiteLLM mode).
-- Auto-compact: runs `/compact` for you when the conversation reaches the level you set. Off by default.
+- Auto-compact window: the settings page's slider, from Auto up to 1M in 100K steps, runs `/autocompact` for you when you let go. Click the row's text to type any number (e.g. `555555`, `350k`). It is the same setting as the app's auto-compact window (Context panel, top right).
+- CTX is measured the way the app's Context panel measures it; click CTX to show the compact window instead (e.g. `400K`).
 - Language: 中文, English, 日本語.
 - Display: power saving, standard, smooth.
 
@@ -108,7 +109,7 @@ If you use Claude through LiteLLM, 5H and 7D become this month's budget (MON) an
 - `/pixmage`, `/pixmage off`: show or hide the picture.
 - `/pixmage sound on|off`: sound effects.
 - `/pixmage clock 24|12|left`: the 5H reset time format.
-- `/pixmage compact on|off`: run `/compact` automatically at 80% full. For another level, use the slider on the settings page.
+- `/pixmage window 555555`, `/pixmage window auto`: set the auto-compact window (the same as `/autocompact`).
 - `/pixmage castle 50`: preview the castle at any level (this conversation only; your save is unchanged). `/pixmage castle` puts it back.
 
 ## Your own music

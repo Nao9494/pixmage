@@ -153,7 +153,11 @@ export const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${p
 export type MonStyle = 'spent' | 'left'
 export type TodayStyle = 'daily' | 'reset'
 export type Info = {
-  ctx?: number
+  ctx?: number // the conversation's fill, as a share of the window the app compacts at (its 已使用 %)
+  ctxMax?: number // that window in tokens: the app's auto-compact window (自動壓縮門檻)
+  ctxAuto?: boolean // that window is the app's own choice (/autocompact auto), not a number set
+  ctxModel?: number // the model's whole window: the most /autocompact takes
+  ctxLimit?: boolean // CTX shows that window instead of the share (a click on CTX)
   limits: Limit[]
   budget: Budget | null
   workLog?: WorkLog
@@ -257,6 +261,21 @@ const fit = (s: string, n: number, right = false) => {
   const pad = ' '.repeat(Math.max(0, n - cols(s)))
   return right ? pad + s : s + pad
 }
+// A token count short: 40萬 (zh), 40万 (ja), 400K or 1M (en).
+// The compaction window, as /autocompact takes it: `auto`, or a token count (555555, 35萬, 350k, 1m).
+export function parseWindow(text: string): string | undefined {
+  const s = text.trim().toLowerCase().replace(/[,，_\s]/g, '')
+  if (['auto', '自動', '自动', 'オート'].includes(s)) return 'auto'
+  const m = /^(\d+(?:\.\d+)?)(萬|万|k|m)?(tokens?)?$/.exec(s)
+  if (!m) return undefined
+  const n = Math.round(Number(m[1]) * ({ 萬: 10_000, 万: 10_000, k: 1000, m: 1_000_000 }[m[2] ?? ''] ?? 1))
+  return n > 0 ? String(n) : undefined
+}
+
+export function tokensShort(n: number, lang = 'zh') {
+  if (lang === 'en') return n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}K`
+  return `${Math.round(n / 10_000)}${lang === 'ja' ? '万' : '萬'}`
+}
 // `pomoMs`: the focus timer's time left, absent while it waits for a click (then it shows the full 25:00, dim).
 export const POMO_MS = 25 * 60_000
 export function statusSegs(info: Info, save: { level: number; xp: number }, needXp: number, now: Date, agents = 0, pomoMs?: number, lang = 'zh'): StatusSeg[] {
@@ -294,7 +313,9 @@ export function statusSegs(info: Info, save: { level: number; xp: number }, need
     const at = ` ${info.clock?.h12 && five?.resetsAt ? '' : '~'}${five?.resetsAt ? resetLabel(five.resetsAt, now, info.clock).split(' ').pop() : '--:--'}`
     out.push(SEP, ...gauge(ICON.heart, '5H', five?.percentUsed, warn, at, 'clock'), SEP, ...gauge(ICON.potion, '7D', seven?.percentUsed, warn, ` ${info.week?.countdown ? '' : '~'}${weekReset(seven?.resetsAt, now, info.week, lang)}`, 'week'))
   }
-  out.push(SEP, ...gauge(ICON.scroll, 'CTX', info.ctx, ctxColor))
+  const ctx = gauge(ICON.scroll, 'CTX', info.ctx, ctxColor).map(x => ({ ...x, id: 'ctx' }))
+  if (info.ctxLimit && info.ctxMax) ctx[2] = { text: fit(tokensShort(info.ctxMax, lang), 4, true), color: C.text, id: 'ctx' }
+  out.push(SEP, ...ctx)
   // The subagents running, by the black cat's face: dim at none.
   out.push(SEP, { art: CAT_FACE, palette: agents ? CAT_FACE_PAL : { K: 0x7c76a0, Y: 0xb0aacc, P: 0xb0aacc } }, { text: fit(`${agents}`, 2), color: agents ? C.text : C.dim })
   // The focus timer (a click starts or stops it): 25 minutes counting down by the hourglass.

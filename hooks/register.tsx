@@ -6,7 +6,7 @@ import { ICON, type IconName } from './icons'
 import { type Lang, nextLang, t } from './i18n'
 import { type Card, cardAt, sliderAt, type Span, withScroll } from './settings'
 import { BLOW, CAST, FALL, gate, GAIN, MUSIC_GAIN, nextTrack, type Sfx } from './sound'
-import { infoLines, parseKeyInfo, wrapRows, scribeSystem, scribePrompt, scribeText, statusSegs, POMO_MS, toolIcon, parseToday, ymd, type Budget, type Info, type MonStyle, type TodayStyle, type Limit, type Todo, type WorkLog } from './hud'
+import { infoLines, parseKeyInfo, wrapRows, scribeSystem, scribePrompt, scribeText, statusSegs, tokensShort, parseWindow, POMO_MS, toolIcon, parseToday, ymd, type Budget, type Info, type MonStyle, type TodayStyle, type Limit, type Todo, type WorkLog } from './hud'
 
 const DESKTOP_COLS = 88 // the picture fills the slot: fewer columns draw it bigger, more leave the HUD room to breathe
 const BUDGET_EVERY = 60_000 // LiteLLM figures also refresh on their own, once a minute
@@ -100,6 +100,35 @@ async function refreshBudget($: EngineInterface, save: Save, info: Info, seen: S
   seen.budgetAt = Date.now()
   info.budget = b
   await $.store.set('usage:budget', { at: seen.budgetAt, value: b } satisfies Stamped<Budget>)
+}
+
+// The fill as the app shows it (已使用 %): the tokens over the window it compacts at (自動壓縮門檻), which may be far
+// under the model's. A local estimate, no request; kept as it was when it cannot be read.
+async function measureCtx($: EngineInterface, info: Info, tokens?: number) {
+  const u = await $.session.usage({ breakdown: 'summary' }).catch(() => undefined)
+  const b = u?.context.breakdown
+  if (b?.rawMaxTokens) info.ctxMax = b.rawMaxTokens
+  if (b) info.ctxAuto = !['settings', 'env'].includes(b.autocompactSource)
+  if (u?.context.window) info.ctxModel = u.context.window
+  tokens ??= u?.context.tokens // after a compaction, the fill as it is now
+  if (tokens !== undefined && info.ctxMax) info.ctx = (tokens / info.ctxMax) * 100
+}
+
+// Runs /autocompact for the person (the app's own command; it checks the number) and measures CTX against the new window.
+async function setWindow($: EngineInterface, info: Info, args: string) {
+  const r = await $.command.run({ command: 'autocompact', args })
+  await measureCtx($, info)
+  return r.text ?? ''
+}
+
+// The settings page's 壓縮門檻: the app's question box, a few windows or any number typed under Other.
+async function askWindow($: EngineInterface, info: Info, lang: Lang, say: (text: string) => void) {
+  const auto = t(lang, 'windowAuto')
+  const answer = await $.ui.ask(t(lang, 'windowAsk'), { header: t(lang, 'compact'), options: [auto, ...[200_000, 400_000, 1_000_000].map(n => tokensShort(n, lang))] }).catch(() => undefined)
+  if (answer === undefined) return
+  const args = parseWindow(answer)
+  if (!args) { say(t(lang, 'windowBad', answer)); return }
+  say(await setWindow($, info, args))
 }
 
 // A debug log (/pixmage debug on): clicks, how long they and the frames took, and failures, kept in memory and
@@ -324,7 +353,9 @@ function pokeAt(cols: number, f: number): 'clawd' | 'cat' | 'castle' | undefined
   const { clawd, cat, castle } = pokeSpans(cols)
   return f >= clawd[0] && f <= clawd[1] ? 'clawd' : f >= cat[0] && f <= cat[1] ? 'cat' : f >= castle[0] && f <= castle[1] ? 'castle' : undefined
 }
-const COMPACT_STEPS = [0, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95] // off, or the conversation's fill to compact at (the settings page's slider)
+// The settings page's 自動壓縮 slider: auto, then 10萬 a step up to the model's window (/autocompact's own range).
+const windowSteps = (model = 1_000_000) => [0, ...Array.from({ length: Math.max(1, Math.floor(model / 100_000)) }, (_, i) => (i + 1) * 100_000)]
+// An older save's step (55, 85, 95…) to the nearest one there is now.
 const CLOSE = [['hide', 'close']] as const // top left, on its own
 // The status bar alone: the black cat's cell (no cat to see) moves to the end as the plus that opens the picture
 // out again, so the bar keeps its size and its words theirs.
@@ -356,7 +387,7 @@ export const register: Register = (on, options) => {
   let held: string | undefined // what the pointer pressed last: a drag moves that
   let draggedAt = 0 // when a slider last moved under a drag here
   let retuning = 0 // the music slider's latest move: the music follows it once it rests
-  let compactAt = 0, compacting = false, compactArmed = true // 0 off, else compact the conversation once it is this full
+  let windowPick: number | undefined, windowSet = 0 // the slider's step while it is dragged (0 auto), and the latest move: /autocompact runs once it rests
   let soundOn = true // the moments' chirps, on unless /pixmage sound off (kept for every session)
   const music: Music = { on: true, away: true, shuffle: false } // on unless turned off (remembered for every session); quiet until it owns the music
   let readSettings = async () => {} // see session.start
@@ -426,8 +457,7 @@ export const register: Register = (on, options) => {
       info.money = mon === true ? 'spent' : mon === 'spent' || mon === 'left' ? mon : undefined
       const today = await getKept($, 'today')
       info.today = today === 'daily' || today === 'reset' ? today : undefined
-      const kept = await getKept($, 'compact') // a percent; true from before the percents meant 80
-      if (!(held === 'compact' && Date.now() - draggedAt < 2000)) compactAt = kept === true ? 80 : typeof kept === 'number' ? kept : 0
+      info.ctxLimit = (await getKept($, 'ctxLimit')) === true
       fx = ((await getKept($, 'fx')) as Fx | undefined) ?? ((await $.store.get('calm')) === true ? 'eco' : 'normal') // calm was eco, before there were three
       if (!(fx in FX_PACE)) fx = 'normal'
       const sfxVol = (await getKept($, 'volume:sfx')) as number | undefined
@@ -472,10 +502,11 @@ export const register: Register = (on, options) => {
     music.track = (await getKept($, 'music:track')) as string | undefined // the same track as last time
     titles = await $.fs.read(`${$.plugin.root}/music/titles.json`).then(t => JSON.parse(t) as Record<string, string>, () => ({}))
     seenPick = ((await getKept($, 'music:pick')) as number | undefined) ?? 0
-    await $.command.register({ name: 'pixmage', description: t(lang, 'cmdDesc'), argumentHint: '[off | sound on|off | clock 24|12|left | compact on|off]', immediate: true })
+    await $.command.register({ name: 'pixmage', description: t(lang, 'cmdDesc'), argumentHint: '[off | sound on|off | clock 24|12|left | window auto|<tokens>]', immediate: true })
 
     const usage = await $.session.usage()
     info.ctx = usage.context.percent
+    void measureCtx($, info, usage.context.tokens)
     // Rate limits arrive with a reply, so a new session has none yet: the newest any session saw stands in.
     info.limits = usage.rateLimits
     const base = await $.env.get('ANTHROPIC_BASE_URL')
@@ -548,23 +579,13 @@ export const register: Register = (on, options) => {
   // After each turn: the window's fill, the rate limits, and (a moment later, once booked) the proxy's spend.
   on('session.measure', async ($, e, next) => {
     info.ctx = e.context.percent
+    await measureCtx($, info, e.context.tokens)
     if (e.rateLimits.length) {
       info.limits = e.rateLimits
       seen.limitsAt = Date.now()
       await $.store.set('usage:limits', { at: seen.limitsAt, value: e.rateLimits } satisfies Stamped<Limit[]>)
     }
     if (rowMode === 'work-log') info.workLog = await readWorkLog($)
-    if ((info.ctx ?? 0) < compactAt - 5) compactArmed = true // well under again: the next fill may compact
-    if (compactAt && !compacting && compactArmed && (info.ctx ?? 0) >= compactAt) {
-      compacting = true
-      compactArmed = false // once per fill, even if it stays over (a failed or small compaction)
-      $.ui.toast(t(lang, 'compacting', Math.round(info.ctx!)))
-      // The desktop app (an SDK session) refuses a plugin's compaction for now; /compact, run as if typed, runs once it is idle.
-      void $.session.compact()
-        .catch(async err => { dlog(`compact refused: ${String(err)}`); await $.command.run({ command: 'compact' }); dlog('compact run as /compact') })
-        .catch(err => dlog(`compact failed: ${String(err)}`))
-        .finally(() => { compacting = false })
-    }
     if (e.changed.includes('cost')) {
       $.clock.after(BUDGET_SETTLE, () => void refreshBudget($, game.save, info, seen, true))
     }
@@ -716,7 +737,15 @@ export const register: Register = (on, options) => {
     } finally {
       doing = undefined
       game.endAction('pack', ACTION_TICKS / 3) // let the box close
+      await measureCtx($, info) // CTX drops now, not at the next turn
     }
+  })
+
+  // /autocompact (or /model) changes the window CTX divides by: measure again now, not at the next turn.
+  on('command.run', async ($, e, next) => {
+    const out = await next(e)
+    if (e.command === 'autocompact' || e.command === 'model') await measureCtx($, info)
+    return out
   })
 
   // Moving between sessions leaves the music playing where it is; a session come back to catches up on the focus timer.
@@ -788,6 +817,11 @@ export const register: Register = (on, options) => {
         keep($, 'clock', info.clock)
         say(`${t(lang, 'clockLabel')}：${t(lang, info.clock.countdown ? 'clockLeft' : info.clock.h12 ? 'clock12' : 'clock24')}`)
       }
+      if (what === 'ctx') { // CTX: how full → the window the app compacts at
+        info.ctxLimit = !info.ctxLimit
+        keep($, 'ctxLimit', info.ctxLimit)
+        say(`CTX：${t(lang, info.ctxLimit ? 'ctxMax' : 'ctxPct')}${info.ctxLimit && info.ctxMax ? ` ${tokensShort(info.ctxMax, lang)}` : ''}`)
+      }
       if (what === 'money') { // MON: the share → spent of the budget → what is left
         const ms: (MonStyle | undefined)[] = [undefined, 'spent', 'left']
         info.money = ms[(ms.indexOf(info.money) + 1) % ms.length]
@@ -810,13 +844,20 @@ export const register: Register = (on, options) => {
         keep($, 'week', info.week)
         say(`${t(lang, 'weekLabel')}：${t(lang, info.week.countdown ? 'clockLeft' : info.week.date ? 'weekDate' : 'weekDay')}`)
       }
-      if (what === 'compact') { // along the slider: the step there; elsewhere on the bar: the next step
+      if (what === 'compact') { // along the slider: the step there, set once it rests; elsewhere on the row: any number, typed
         const at = sliderAt(cardSpans, 'compact', f)
-        const next = at !== undefined ? COMPACT_STEPS[Math.round(at * (COMPACT_STEPS.length - 1))]! : d.drag ? compactAt : COMPACT_STEPS[(COMPACT_STEPS.indexOf(compactAt) + 1) % COMPACT_STEPS.length]!
-        if (next === compactAt) return {}
-        compactAt = next
-        keep($, 'compact', compactAt) // written once the drag stops
-        say(`${t(lang, 'compact')}：${compactAt ? `${compactAt}%` : t(lang, 'off')}`)
+        if (at === undefined) { if (!d.drag) void askWindow($, info, lang, say); return {} }
+        const steps = windowSteps(info.ctxModel), next = steps[Math.round(at * (steps.length - 1))]!
+        if (next === windowPick) return {}
+        windowPick = next
+        const n = ++windowSet
+        void $.clock.sleep(700).then(async () => {
+          if (n !== windowSet) return
+          const text = await setWindow($, info, next ? String(next) : 'auto').catch(err => String(err))
+          if (n === windowSet) windowPick = undefined
+          say(text)
+        })
+        say(`${t(lang, 'compact')}：${next ? tokensShort(next, lang) : t(lang, 'windowAuto')}`)
       }
       if (what === 'clawd' || what === 'cat' || what === 'castle') game.poke(what)
       if (what === 'fx') { fx = FXS[(FXS.indexOf(fx) + 1) % FXS.length]!; keep($, 'fx', fx); say(`${t(lang, 'fx')}：${t(lang, FX_WORD[fx])}`) }
@@ -887,12 +928,8 @@ export const register: Register = (on, options) => {
       $.ui.invalidate('ui.render')
       return { text: lv ? `Castle preview: Lv ${lv} (this conversation only, your save is unchanged). /pixmage castle puts it back.` : 'Castle preview off.' }
     }
-    const compact = /^compact\s*(on|off)?$/i.exec(e.args.trim())
-    if (compact) {
-      compactAt = (compact[1] ? compact[1].toLowerCase() === 'on' : !compactAt) ? 80 : 0
-      await $.store.set('compact', compactAt)
-      return { text: compactAt ? t(lang, 'cmdCompactOn', compactAt) : t(lang, 'cmdCompactOff') }
-    }
+    const win = /^window\s+(.+)$/i.exec(e.args.trim())
+    if (win) { const args = parseWindow(win[1]!); return { text: args ? await setWindow($, info, args) : t(lang, 'windowBad', win[1]!) } }
     const sound = /^sound\s*(on|off)?$/i.exec(e.args.trim())
     if (sound && soundless) return { text: t(lang, 'noSound') }
     if (sound) {
@@ -954,7 +991,12 @@ export const register: Register = (on, options) => {
           { id: 'clock', icon: 'hourglass', label: t(lang, 'clockLabel'), short: '5H', value: t(lang, clockWord), choices: clocks },
           { id: 'week', icon: 'calendar', label: t(lang, 'weekLabel'), short: '7D', value: t(lang, weekWord), choices: weeks },
         ] satisfies Card[]),
-        { id: 'compact', icon: 'setCompact', label: t(lang, 'compact'), value: compactAt ? `${compactAt}%` : t(lang, 'off'), slider: Math.max(COMPACT_STEPS.indexOf(compactAt), 0) / (COMPACT_STEPS.length - 1) },
+        (() => { // the app's auto-compact window: auto, or the step nearest the number set (an odd one shows as it is)
+          const steps = windowSteps(info.ctxModel), auto = windowPick === undefined ? info.ctxAuto !== false : windowPick === 0
+          const n = windowPick || info.ctxMax || 0
+          const i = auto ? 0 : steps.reduce((b, s, k) => (k && Math.abs(s - n) < Math.abs(steps[b]! - n) ? k : b), 1)
+          return { id: 'compact', icon: 'setCompact', label: t(lang, 'compact'), value: auto ? t(lang, 'windowAuto') : tokensShort(n, lang), slider: i / (steps.length - 1) } satisfies Card
+        })(),
         { id: 'lang', icon: 'setLang', label: t(lang, 'lang'), value: t(lang, 'langName') },
         { id: 'fx', icon: 'setMotion', label: t(lang, 'fx'), value: t(lang, FX_WORD[fx]), choices: FXS.map(x => t(lang, FX_WORD[x])) },
       ]
