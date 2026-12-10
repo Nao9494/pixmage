@@ -979,8 +979,8 @@ export const register: Register = (on, options) => {
           { id: 'money', icon: 'coin', label: t(lang, 'monLabel'), value: t(lang, monWord), choices: mons },
           { id: 'today', icon: 'calendar', label: t(lang, 'todayLabel'), value: t(lang, todayWord), choices: todays },
         ] satisfies Card[] : [
-          { id: 'clock', icon: 'hourglass', label: t(lang, 'clockLabel'), short: '5H', value: t(lang, clockWord), choices: clocks },
-          { id: 'week', icon: 'calendar', label: t(lang, 'weekLabel'), short: '7D', value: t(lang, weekWord), choices: weeks },
+          { id: 'clock', icon: 'heart', label: t(lang, 'clockLabel'), short: '5H', value: t(lang, clockWord), choices: clocks },
+          { id: 'week', icon: 'potion', label: t(lang, 'weekLabel'), short: '7D', value: t(lang, weekWord), choices: weeks },
         ] satisfies Card[]),
         (() => { // the app's auto-compact window: auto, or the step nearest the number set (an odd one shows as it is)
           const steps = windowSteps(info.ctxModel), auto = windowPick === undefined ? info.ctxAuto !== false : windowPick === 0
