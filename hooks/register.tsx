@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
+import { createGist, tendCloud, type Cloud } from './cloud'
 import { ACTION_TICKS, createGame, pokeSpans, TEXT_PX, wide, type Kind, withButtons, kindFor, need, toSvg, withStatusBar, withStrip, barOnly, type Save, type StatusSeg } from './game'
 import type { Outfit } from './hires'
 import { ICON, type IconName } from './icons'
@@ -494,7 +495,7 @@ export const register: Register = (on, options) => {
     music.track = (await getKept($, 'music:track')) as string | undefined // the same track as last time
     titles = await $.fs.read(`${$.plugin.root}/music/titles.json`).then(t => JSON.parse(t) as Record<string, string>, () => ({}))
     seenPick = ((await getKept($, 'music:pick')) as number | undefined) ?? 0
-    await $.command.register({ name: 'pixmage', description: t(lang, 'cmdDesc'), argumentHint: '[off | sound on|off | clock 24|12|left | window auto|<tokens>]', immediate: true })
+    await $.command.register({ name: 'pixmage', description: t(lang, 'cmdDesc'), argumentHint: '[off | sound on|off | clock 24|12|left | window auto|<tokens> | phone on|off]', immediate: true })
 
     const usage = await $.session.usage()
     info.ctx = usage.context.percent
@@ -560,7 +561,7 @@ export const register: Register = (on, options) => {
     budgetTimer?.cancel()
     syncTimer?.cancel()
     // Every few seconds: the other sessions' kills and readings, and the focus timer one of them may have started or stopped.
-    syncTimer = $.clock.every(SYNC_EVERY, () => { void sync($, game.save, info, seen); void readPomo(); void readSettings(); void tendMusic(); void flushDebug($) })
+    syncTimer = $.clock.every(SYNC_EVERY, () => { void sync($, game.save, info, seen).then(() => tendCloud($, game.save, Date.now(), dlog)); void readPomo(); void readSettings(); void tendMusic(); void flushDebug($) })
     budgetTimer = $.clock.every(BUDGET_EVERY, () => {
       void refreshBudget($, game.save, info, seen)
       if (rowMode === 'work-log') void readWorkLog($).then(w => { info.workLog = w })
@@ -934,6 +935,25 @@ export const register: Register = (on, options) => {
     }
     const win = /^window\s+(.+)$/i.exec(e.args.trim())
     if (win) { const args = parseWindow(win[1]!); return { text: args ? await setWindow($, info, args) : t(lang, 'windowBad', win[1]!) } }
+    const phone = /^phone\s*(on|off)?$/i.exec(e.args.trim()) // the save, copied to a gist the phone widget reads
+    if (phone) {
+      const want = phone[1]?.toLowerCase()
+      const c = ((await $.store.get('cloud')) as Cloud | undefined) ?? { on: false }
+      if (want === 'off') { await $.store.set('cloud', { ...c, on: false }); return { text: t(lang, 'phoneOff') } }
+      if (want === 'on') {
+        const shared = (await $.store.get('save')) as Save | undefined
+        if (shared) Object.assign(game.save, shared)
+        try {
+          const made = c.id && c.raw ? { id: c.id, raw: c.raw } : await createGist($, game.save, Date.now())
+          await $.store.set('cloud', { ...c, ...made, on: true, at: 0, sent: undefined }) // the next sync tick sends the save as it is now
+          return { text: t(lang, 'phoneOn', made.raw) }
+        } catch (err) {
+          dlog(`phone on failed: ${String(err)}`)
+          return { text: t(lang, 'phoneFailed', String(err).slice(0, 200)) }
+        }
+      }
+      return { text: c.on && c.raw ? t(lang, 'phoneStatus', c.raw) : t(lang, 'phoneHow') }
+    }
     const sound = /^sound\s*(on|off)?$/i.exec(e.args.trim())
     if (sound && soundless) return { text: t(lang, 'noSound') }
     if (sound) {

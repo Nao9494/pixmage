@@ -20,6 +20,7 @@ export type HiState = {
   poke?: Poke // a click on Clawd or the cat: its little reaction
   level?: number // the shared level: the castle grows with it (castleStage)
   grow?: number // the castle just reached a new stage: its show, 0 to 1
+  castleX?: number // where the castle stands, when not castleAt(cols) (the phone widget's narrower picture)
   mobs: readonly HiMob[]; heroX: number; feet: number; hudFrom: number; sky: readonly number[]
 }
 
@@ -144,7 +145,7 @@ export function drawHires(s: HiState): Int32Array {
     })
   }
   const hill = (u: number) => G - 4.5 - 2 * Math.sin(u / 9) - Math.sin(u / 4)
-  const castleX = castleAt(cols)
+  const castleX = s.castleX ?? castleAt(cols)
   const castle = mix(w.hill, 0x000000, 0.28 + 0.3 * w.stars) // darker by night, so its top stands out from the sky
   const roof = mix(castle, 0x6e3a9a, 0.35)
   for (let X = 0; X < W; X++) {

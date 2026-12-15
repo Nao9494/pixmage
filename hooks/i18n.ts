@@ -28,7 +28,7 @@ const S = {
   noSound: { zh: '這台電腦沒有聲音（Claude Code 在 Windows／Linux 上不能播放）', en: 'No sound on this computer (Claude Code cannot play it on Windows or Linux)', ja: 'このパソコンでは音が出ません（Windows／Linux 非対応）' },
   noPlayer: { zh: '這台電腦無法播放聲音（Claude Code 在 Windows 和 Linux 上沒有播放器）', en: 'No sound on this computer: Claude Code has no audio player on Windows or Linux', ja: 'このパソコンでは音を出せません（Windows／Linux 版に再生機能がありません）' },
   musicFailed: { zh: '背景音樂播不出來', en: 'The music could not play', ja: '音楽を再生できません' },
-  cmdDesc: { zh: 'Pixmage 像素法師：打開畫面（off 關掉；sound 音效；clock 時間格式；compact 自動壓縮）', en: 'Pixmage: show the band (off hides it; sound; clock; compact)', ja: 'Pixmage：表示する（off で隠す／sound／clock／compact）' },
+  cmdDesc: { zh: 'Pixmage 像素法師：打開畫面（off 關掉；sound 音效；clock 時間格式；compact 自動壓縮；phone 手機同步）', en: 'Pixmage: show the band (off hides it; sound; clock; compact; phone)', ja: 'Pixmage：表示する（off で隠す／sound／clock／compact／phone）' },
   cmdClock12: { zh: '重置時間改成 12 小時制（上面一點是上午，下面一點是下午）。', en: 'Reset times now use the 12-hour clock (a dot on top is AM, below is PM).', ja: 'リセット時刻を 12 時間制にしました（上の点が午前、下の点が午後）。' },
   cmdClockLeft: { zh: '重置時間改成倒數（還剩多久）。', en: 'Reset times now count down (time left).', ja: 'リセット時刻を残り時間で表示します。' },
   cmdClock24: { zh: '重置時間改成 24 小時制。', en: 'Reset times now use the 24-hour clock.', ja: 'リセット時刻を 24 時間制にしました。' },
@@ -79,6 +79,11 @@ const S = {
   musicOff: { zh: '背景音樂：關', en: 'Music off', ja: 'BGM オフ' },
   soundOn: { zh: '音效：開', en: 'Sound on', ja: 'SE オン' },
   soundOff: { zh: '音效：關', en: 'Sound off', ja: 'SE オフ' },
+  phoneOn: { zh: '手機同步開啟！存檔會在一分鐘內上傳，之後有變化就更新。手機小工具讀這個網址：\n{0}', en: 'Phone sync on! The save goes up within a minute, then whenever it changes. The phone widget reads:\n{0}', ja: 'スマホ同期オン！1 分以内にアップロードし、その後は変化があるたびに更新します。ウィジェットが読む URL：\n{0}' },
+  phoneOff: { zh: '手機同步關閉（Gist 還在，/pixmage phone on 可以繼續）。', en: 'Phone sync off (the gist stays; /pixmage phone on resumes).', ja: 'スマホ同期オフ（Gist は残ります。/pixmage phone on で再開）。' },
+  phoneStatus: { zh: '手機同步中，網址：\n{0}\n（/pixmage phone off 停止）', en: 'Phone sync is on:\n{0}\n(/pixmage phone off stops it)', ja: 'スマホ同期中：\n{0}\n（/pixmage phone off で停止）' },
+  phoneHow: { zh: '手機同步還沒開。打 /pixmage phone on：會用這台電腦登入的 gh 建一個私密 Gist，只放等級、經驗值、擊敗數和城堡階段。', en: 'Phone sync is off. /pixmage phone on makes a secret gist with the gh you are signed in to, holding only level, XP, kills and castle stage.', ja: 'スマホ同期はオフです。/pixmage phone on で、ログイン済みの gh を使って非公開 Gist を作ります（レベル・XP・撃破数・城の段階のみ）。' },
+  phoneFailed: { zh: '開不了手機同步：{0}\n需要安裝 GitHub CLI（gh）並執行 gh auth login。', en: 'Could not turn on phone sync: {0}\nIt needs the GitHub CLI (gh), signed in with gh auth login.', ja: 'スマホ同期を開始できません：{0}\nGitHub CLI（gh）と gh auth login が必要です。' },
   langSet: { zh: '語言：中文', en: 'Language: English', ja: '言語：日本語' },
 } as const satisfies Record<string, Record<Lang, string>>
 
