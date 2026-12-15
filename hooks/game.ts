@@ -251,6 +251,8 @@ export function createGame(save: Save) {
       return ok ? this.reward(KINDS.boss.xp) : false
     },
     agentsRunning: () => agents,
+    // A compaction that freed room: a boss's xp too. True on level up.
+    compacted() { return this.reward(KINDS.boss.xp) },
     // Xp from elsewhere (a finished subagent); true on level up.
     reward(xp: number) {
       save.kills += 1

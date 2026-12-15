@@ -109,8 +109,10 @@ async function measureCtx($: EngineInterface, info: Info, tokens?: number) {
   const b = u?.context.breakdown
   if (b?.rawMaxTokens) info.ctxMax = b.rawMaxTokens
   if (b) info.ctxAuto = !['settings', 'env'].includes(b.autocompactSource)
+  info.ctxTrigger = u?.context.breakdown?.autoCompactThreshold ?? info.ctxTrigger
   if (u?.context.window) info.ctxModel = u.context.window
   tokens ??= u?.context.tokens // after a compaction, the fill as it is now
+  if (tokens !== undefined) info.ctxTokens = tokens
   if (tokens !== undefined && info.ctxMax) info.ctx = (tokens / info.ctxMax) * 100
 }
 
@@ -727,7 +729,18 @@ export const register: Register = (on, options) => {
     } finally {
       doing = undefined
       game.endAction('pack', ACTION_TICKS / 3) // let the box close
+      const before = info.ctxTokens
       await measureCtx($, info) // CTX drops now, not at the next turn
+      // A small celebration: the tokens it freed, and a boss's xp (compactions are rare).
+      const saved = before !== undefined && info.ctxTokens !== undefined ? before - info.ctxTokens : 0
+      if (saved > 10_000) {
+        const shared = (await $.store.get('save')) as Save | undefined
+        if (shared) Object.assign(game.save, shared)
+        const up = game.compacted()
+        $.ui.toast(t(lang, 'compacted', tokensShort(saved, lang)))
+        if (up) { $.ui.toast(t(lang, 'levelUp', game.save.level)); game.perform('level', ACTION_TICKS); sfx($, soundOn && !hidden, 'levelup') }
+        await $.store.set('save', { ...game.save })
+      }
     }
   })
 

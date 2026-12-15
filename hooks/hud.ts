@@ -157,6 +157,8 @@ export type Info = {
   ctxMax?: number // that window in tokens: the app's auto-compact window (自動壓縮門檻)
   ctxAuto?: boolean // that window is the app's own choice (/autocompact auto), not a number set
   ctxModel?: number // the model's whole window: the most /autocompact takes
+  ctxTokens?: number // the conversation's tokens now
+  ctxTrigger?: number // the tokens at which the app compacts: the window less its buffer
   ctxLimit?: boolean // CTX shows that window instead of the share (a click on CTX)
   limits: Limit[]
   budget: Budget | null
@@ -235,6 +237,12 @@ export function wrapRows(rows: Seg[][], width: number, max = 2): Seg[][] {
 const SB_BAR = 5
 const XP_COLOR = 0xb07cff // the level's own colour: not a gauge that warns
 const ctxColor = (pct: number) => (pct >= 85 ? 0xff5f5f : pct >= 70 ? 0xffd75f : 0x5fd787)
+// By how near the app's compaction is (its window less a buffer): yellow at 75% of the way there, red at 90%.
+export const ctxColorNear = (pct: number, max?: number, trigger?: number) => {
+  if (!max || !trigger) return ctxColor(pct)
+  const near = (pct * max) / trigger
+  return near >= 90 ? 0xff5f5f : near >= 75 ? 0xffd75f : 0x5fd787
+}
 const pctBar = (pct: number | undefined, color: number): StatusSeg => ({ cells: SB_BAR, fill: pct === undefined ? 0 : Math.ceil((Math.min(Math.max(pct, 0), 100) / 100) * SB_BAR), color }) // any use lights a cell
 // The black cat's face, as the status bar counts the subagents running by it.
 const CAT_FACE = ['............', '.K........K.', '.KP......PK.', '.KKKKKKKKKK.', 'KKKKKKKKKKKK', 'KKYKKKKKKYKK', 'KKYKKKKKKYKK', 'KKKKKPPKKKKK', '.KKKKKKKKKK.', '..KKKKKKKK..', '............', '............']
@@ -313,7 +321,7 @@ export function statusSegs(info: Info, save: { level: number; xp: number }, need
     const at = ` ${info.clock?.h12 && five?.resetsAt ? '' : '~'}${five?.resetsAt ? resetLabel(five.resetsAt, now, info.clock).split(' ').pop() : '--:--'}`
     out.push(SEP, ...gauge(ICON.heart, '5H', five?.percentUsed, warn, at, 'clock'), SEP, ...gauge(ICON.potion, '7D', seven?.percentUsed, warn, ` ${info.week?.countdown ? '' : '~'}${weekReset(seven?.resetsAt, now, info.week, lang)}`, 'week'))
   }
-  const ctx = gauge(ICON.scroll, 'CTX', info.ctx, ctxColor).map(x => ({ ...x, id: 'ctx' }))
+  const ctx = gauge(ICON.scroll, 'CTX', info.ctx, pct => ctxColorNear(pct, info.ctxMax, info.ctxTrigger)).map(x => ({ ...x, id: 'ctx' }))
   if (info.ctxLimit && info.ctxMax) ctx[2] = { text: fit(tokensShort(info.ctxMax, lang), 4, true), color: C.text, id: 'ctx' }
   out.push(SEP, ...ctx)
   // The subagents running, by the black cat's face: dim at none.
