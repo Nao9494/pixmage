@@ -1,0 +1,15 @@
+{
+  "name": "pixmage",
+  "owner": {
+    "name": "Nao9494",
+    "url": "https://github.com/Nao9494"
+  },
+  "description": "Pixmage: a pixel wizard above the Claude Code prompt (fan-made, unofficial).",
+  "plugins": [
+    {
+      "name": "pixmage",
+      "source": "./",
+      "description": "Pixmage（像素法師）: a pixel wizard above the Claude Code prompt. Clawd casts a spell at a monster for every tool call, with a black cat for subagents. Fan-made, unofficial."
+    }
+  ]
+}

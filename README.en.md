@@ -18,6 +18,12 @@ Sound and music play on **macOS** only: Claude Code has no audio player on Windo
 git clone https://github.com/Nao9494/pixmage ~/.claude/skills/pixmage
 ```
 
+Or install it from its marketplace, inside Claude Code (2.1.275 or later):
+
+```
+/plugin install pixmage --marketplace Nao9494/pixmage
+```
+
 Open a new conversation and type `/pixmage`.
 
 **Where you put it decides which conversations see it:**

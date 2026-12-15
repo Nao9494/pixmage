@@ -18,6 +18,12 @@
 git clone https://github.com/Nao9494/pixmage ~/.claude/skills/pixmage
 ```
 
+或在 Claude Code 裡用外掛市集安裝（Claude Code 2.1.275 以上）：
+
+```
+/plugin install pixmage --marketplace Nao9494/pixmage
+```
+
 開一個新對話，打 `/pixmage`。
 
 **放在哪裡，決定哪些對話看得到：**
