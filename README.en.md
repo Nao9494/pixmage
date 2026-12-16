@@ -117,20 +117,6 @@ If you use Claude through LiteLLM, 5H and 7D become this month's budget (MON) an
 - `/pixmage clock 24|12|left`: the 5H reset time format.
 - `/pixmage window 555555`, `/pixmage window auto`: set the auto-compact window (the same as `/autocompact`).
 - `/pixmage castle 50`: preview the castle at any level (this conversation only; your save is unchanged). `/pixmage castle` puts it back.
-- `/pixmage phone on|off`: phone sync, see the next section.
-
-## Phone widget
-
-The Claude app can make Home Screen widgets on iPhone and Android. Pixmage can sync its save there, so the Clawd on your phone levels up with the one on your computer.
-
-1. Install the [GitHub CLI](https://cli.github.com/) on the computer and sign in: `gh auth login`.
-2. In Claude Code, type `/pixmage phone on`. Pixmage makes a **secret gist** and replies with its address.
-3. In the Claude app on your phone, make the widget with the prompt in [docs/phone-widget-prompt.md](docs/phone-widget-prompt.md), pasting in that address.
-
-- The gist holds only level, XP, kills, castle stage and the time of the last update: no file names, chats or project names.
-- A secret gist is not listed or searchable, but anyone with the address can read it.
-- The save goes up only when it changes, at most once a minute. The widget refreshes about every 30 minutes; the phone decides exactly when.
-- The upload uses `gh`'s own sign-in: Pixmage never sees a token.
 
 ## Your own music
 

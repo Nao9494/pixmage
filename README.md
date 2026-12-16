@@ -119,20 +119,6 @@ Claude 用什麼工具，就出現什麼怪物。Clawd 會用不同的魔法對�
 - `/pixmage clock 24|12|left`：5H 重置時間的格式。
 - `/pixmage window 555555`、`/pixmage window auto`：設定自動壓縮門檻（等於 `/autocompact`）。
 - `/pixmage castle 50`：先看看某個等級的城堡長什麼樣子（只在這個對話，不會改存檔）。`/pixmage castle` 換回來。
-- `/pixmage phone on|off`：手機同步，見下一節。
-
-## 手機小工具
-
-Claude App 可以做 iPhone／Android 主畫面小工具。Pixmage 可以把存檔同步上去，讓手機上的 Clawd 跟電腦一起升級。
-
-1. 電腦要先裝好 [GitHub CLI](https://cli.github.com/) 並登入：`gh auth login`。
-2. 在 Claude Code 打 `/pixmage phone on`。Pixmage 會建一個**私密 Gist**，回覆一個網址。
-3. 在手機的 Claude App 用 [docs/phone-widget-prompt.md](docs/phone-widget-prompt.md) 的提示詞做小工具，把網址貼進去。
-
-- Gist 只放等級、經驗值、擊敗數、城堡階段和最後更新時間，沒有檔名、對話內容或專案名稱。
-- 私密 Gist 不會出現在搜尋裡，但拿到網址的人都看得到。
-- 存檔有變化才上傳，最多一分鐘一次。手機小工具大約每 30 分鐘更新一次，實際時間由手機決定。
-- 上傳用的是 `gh` 本身的登入，Pixmage 不會碰到 token。
 
 ## 自己的音樂
 
